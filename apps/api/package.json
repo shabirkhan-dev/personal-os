@@ -25,7 +25,7 @@
 		"@personal-os/domain": "workspace:*",
 		"aws4fetch": "^1.0.20",
 		"drizzle-orm": "^0.45.4",
-		"hono": "^4.13.23",
+		"hono": "^5.0.1",
 		"jose": "^6.2.19",
 		"postgres": "^4.2.0",
 		"zod": "^4.6.7"

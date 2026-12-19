@@ -53,6 +53,9 @@ export function spendEntry(
 /** "Pay": the bill's spending entry for the month it covers, and that month marked paid. */
 export function payBillOps(bill: Bill, due: Date, now = new Date()): { entry: Entry; bill: Bill } {
 	const month = monthKey(due);
+	if (bill.paid.includes(month)) throw new Error("This bill is already paid for that month.");
+	// Concurrent clients paying the same occurrence converge on a single expense.
+	const paymentId = `bill-${bill.id}-${month}`;
 	return {
 		entry: newEntry(
 			{
@@ -66,6 +69,7 @@ export function payBillOps(bill: Bill, due: Date, now = new Date()): { entry: En
 				billMonth: month,
 			},
 			now,
+			paymentId.length <= 64 ? paymentId : undefined,
 		),
 		bill: { ...bill, paid: [...new Set([...bill.paid, month])] },
 	};

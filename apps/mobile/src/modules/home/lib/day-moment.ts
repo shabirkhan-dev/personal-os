@@ -127,3 +127,34 @@ export const MOMENT_ASKS: Record<Moment, readonly ModuleId[]> = {
 	evening: ["workout", "food", "finance", "faith", "skincare", "career", "fashion"],
 	night: ["faith", "skincare", "finance", "food", "fashion", "workout", "career"],
 };
+
+/** Put time-sensitive live lines before the usual routine, even outside its usual time slot. */
+export function priorities(
+	moment: Moment,
+	modules: readonly ModuleId[],
+	status: Partial<Record<ModuleId, string>>,
+): MomentStep[] {
+	const urgent: MomentStep[] = [];
+	if (modules.includes("health") && /to take now|is overdue/.test(status.health ?? "")) {
+		urgent.push({
+			id: "health-now",
+			module: "health",
+			title: status.health?.includes("overdue") ? "Checkups" : "Medicines",
+			icon: "Heart",
+			href: null,
+		});
+	}
+	if (modules.includes("career") && /follow-ups? due/.test(status.career ?? "")) {
+		urgent.push({
+			id: "follow-ups",
+			module: "career",
+			title: "Follow up",
+			icon: "Briefcase",
+			href: null,
+		});
+	}
+	const routine = momentSteps(moment, modules, 6).filter(
+		(step) => !urgent.some((item) => item.module === step.module),
+	);
+	return [...urgent, ...routine].slice(0, 3);
+}

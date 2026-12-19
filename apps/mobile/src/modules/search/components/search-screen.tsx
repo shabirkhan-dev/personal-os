@@ -1,3 +1,4 @@
+import { FilterChip } from "@/components/module-ui";
 import { textStyles } from "@personal-os/tokens";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -7,7 +8,7 @@ import { ModuleScreen } from "@/components/module-screen";
 import { PoText } from "@/components/ui/po-text";
 import { toTextStyle, usePoTheme } from "@/theme";
 import { useSearchEntries } from "../hooks/use-search-entries";
-import { searchEntries } from "../lib/search-index";
+import { searchEntries, rememberSearch } from "../lib/search-index";
 
 const inputStyle = toTextStyle(textStyles.body15);
 
@@ -16,7 +17,14 @@ export function SearchScreen() {
 	const { colors } = usePoTheme();
 	const [query, setQuery] = useState("");
 	const entries = useSearchEntries();
-	const results = searchEntries(entries, query);
+	const [filter, setFilter] = useState("All");
+	const [history, setHistory] = useState<string[]>([]);
+	const remember = () => setHistory((current) => rememberSearch(current, query));
+	const modules = ["All", ...new Set(entries.map((entry) => entry.module))];
+	const results = searchEntries(
+		filter === "All" ? entries : entries.filter((entry) => entry.module === filter),
+		query,
+	);
 	const typed = query.trim().length > 0;
 
 	return (
@@ -30,6 +38,7 @@ export function SearchScreen() {
 					placeholderTextColor={colors.textTertiary}
 					accessibilityLabel="Search everything"
 					returnKeyType="search"
+					onSubmitEditing={remember}
 					style={[inputStyle, styles.flex, { color: colors.textPrimary }]}
 				/>
 				{typed ? (
@@ -44,6 +53,27 @@ export function SearchScreen() {
 				) : null}
 			</View>
 
+			<View style={styles.chips}>
+				{modules.map((name) => (
+					<FilterChip
+						key={name}
+						label={name}
+						selected={filter === name}
+						onPress={() => setFilter(name)}
+					/>
+				))}
+			</View>
+			{!typed && history.length > 0 ? (
+				<>
+					<PoText variant="row15">Recent searches</PoText>
+					<View style={styles.chips}>
+						{history.map((item) => (
+							<FilterChip key={item} label={item} selected={false} onPress={() => setQuery(item)} />
+						))}
+						<FilterChip label="Clear recent" selected={false} onPress={() => setHistory([])} />
+					</View>
+				</>
+			) : null}
 			{!typed ? (
 				<PoText variant="body15" tone="textSecondary" style={styles.pad}>
 					Everything you saved is searchable here, along with screens like Budget, Backup or Tasbih.
@@ -60,7 +90,10 @@ export function SearchScreen() {
 							key={item.id}
 							accessibilityRole="button"
 							accessibilityLabel={`${item.title}, ${item.module}`}
-							onPress={() => router.push(item.href as Parameters<typeof router.push>[0])}
+							onPress={() => {
+								remember();
+								router.push(item.href as Parameters<typeof router.push>[0]);
+							}}
 							style={({ pressed }) => [
 								styles.row,
 								index > 0 ? { borderTopWidth: 1, borderTopColor: colors.borderDefault } : null,
@@ -90,6 +123,7 @@ export function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 	flex: { flex: 1, minWidth: 0, gap: 2 },
 	pad: { paddingHorizontal: 8 },
 	search: {

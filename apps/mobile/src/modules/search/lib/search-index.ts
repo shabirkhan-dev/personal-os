@@ -45,3 +45,11 @@ export function searchEntries(
 		.slice(0, limit)
 		.map((item) => item.entry);
 }
+
+/** Remember only submitted searches in the current screen session. */
+export function rememberSearch(history: readonly string[], query: string) {
+	const trimmed = query.trim();
+	return trimmed
+		? [trimmed, ...history.filter((item) => normal(item) !== normal(trimmed))].slice(0, 5)
+		: [...history];
+}

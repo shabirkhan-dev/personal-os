@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { type SearchEntry, searchEntries } from "./search-index";
+import { type SearchEntry, searchEntries, rememberSearch } from "./search-index";
 
 const entry = (title: string, subtitle = "", module = "Food"): SearchEntry => ({
 	id: title,
@@ -38,4 +38,15 @@ describe("search", () => {
 		expect(searchEntries(all, "health")[0]?.title).toBe("Vitamin D");
 		expect(searchEntries(all, "cafe")[0]?.title).toBe("Café latte");
 	});
+});
+
+test("recent searches are trimmed, unique and bounded", () => {
+	expect(rememberSearch(["tea", "a", "b", "c", "d", "e"], " Tea ")).toEqual([
+		"Tea",
+		"a",
+		"b",
+		"c",
+		"d",
+	]);
+	expect(rememberSearch([], "  ")).toEqual([]);
 });

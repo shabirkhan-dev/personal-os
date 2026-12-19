@@ -21,12 +21,17 @@ const PUSH_DELAY_MS = 3_000;
 const PERIODIC_MS = 5 * 60_000;
 
 type SyncContextValue = SyncState & {
+	counts: { pending: number; failed: number } | null;
 	/** Pushes and pulls now; resolves when done (rejects offline). */
 	syncNow: () => Promise<void>;
 };
 
 const idle: SyncState = { status: "idle", lastSyncedAt: null, error: null };
-const SyncContext = createContext<SyncContextValue>({ ...idle, syncNow: async () => undefined });
+const SyncContext = createContext<SyncContextValue>({
+	...idle,
+	counts: null,
+	syncNow: async () => undefined,
+});
 
 /**
  * Keeps the on-device record store in step with the API: after sign-in, when the app comes
@@ -135,7 +140,41 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 		};
 	}, [ready, syncQuietly]);
 
-	const value = useMemo(() => ({ ...(ready ? state : idle), syncNow }), [ready, state, syncNow]);
+	const [counts, setCounts] = useState<SyncContextValue["counts"]>(null);
+	// Acknowledgements do not emit collection updates. Refresh after engine transitions too.
+	useEffect(() => {
+		let disposed = false;
+		let version = 0;
+		let unsubscribe: (() => void) | undefined;
+		setCounts(null);
+		if (!ready) return;
+		getRecordStore()
+			.then((store) => {
+				if (disposed) return;
+				const refresh = () => {
+					const request = ++version;
+					store
+						.backupCounts()
+						.then((next) => {
+							if (!disposed && request === version) setCounts(next);
+						})
+						.catch(() => {
+							if (!disposed && request === version) setCounts(null);
+						});
+				};
+				unsubscribe = store.subscribe(refresh);
+				refresh();
+			})
+			.catch((error: unknown) => console.warn("[sync] could not read pending changes", error));
+		return () => {
+			disposed = true;
+			unsubscribe?.();
+		};
+	}, [ready, engine, state]);
+	const value = useMemo(
+		() => ({ ...(ready ? state : idle), counts: ready ? counts : null, syncNow }),
+		[ready, state, counts, syncNow],
+	);
 	return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }
 

@@ -268,8 +268,9 @@ test("the UTF-8 budget includes envelope, cursor, separators and escaped values"
 		...sized(String(i), 0),
 		data: "日".repeat(18000) + '"',
 	}));
+	const encoder = new TextEncoder();
 	const bytes = (changes: SyncRecord[]) =>
-		new TextEncoder().encode(JSON.stringify({ cursor: "123", changes })).length;
+		encoder.encode(JSON.stringify({ cursor: "123", changes })).length;
 	const batch = withinBudget(rows, 512 * 1024, "123");
 	expect(bytes(batch)).toBeLessThanOrEqual(512 * 1024);
 	expect(withinBudget(rows, bytes(rows.slice(0, 2)) - 1, "123")).toHaveLength(1);

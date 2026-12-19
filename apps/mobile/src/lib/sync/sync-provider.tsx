@@ -177,7 +177,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 							if (!disposed && request === version) setCounts(null);
 						});
 				};
-				unsubscribe = store.subscribe(refresh);
+				const stopStore = store.subscribe(refresh);
+				const stopEngine = engine.subscribe(refresh);
+				unsubscribe = () => {
+					stopStore();
+					stopEngine();
+				};
 				refresh();
 			})
 			.catch((error: unknown) => console.warn("[sync] could not read pending changes", error));
@@ -185,7 +190,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 			disposed = true;
 			unsubscribe?.();
 		};
-	}, [ready, engine, state]);
+	}, [ready, engine]);
 	const value = useMemo(
 		() => ({ ...(ready ? state : idle), counts: ready ? counts : null, syncNow }),
 		[ready, state, counts, syncNow],

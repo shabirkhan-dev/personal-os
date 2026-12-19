@@ -39,7 +39,18 @@ describe("profile labels", () => {
 			canSignIn: true,
 		});
 		expect(syncState("offline", "a@b.co").meta).toBe("Can't reach Personal OS");
-		expect(syncState("signed-in", null).meta).toBe("Synced to your account");
+		expect(syncState("signed-in", null).meta).toBe("Checking backup…");
+		const synced = { status: "idle", lastSyncedAt: 10, counts: { pending: 0, failed: 0 } } as const;
+		expect(syncState("signed-in", null, synced).meta).toBe("Synced to your account");
+		expect(syncState("signed-in", null, { ...synced, status: "error" }).meta).toContain(
+			"incomplete",
+		);
+		expect(
+			syncState("signed-in", null, { ...synced, counts: { pending: 1, failed: 0 } }).meta,
+		).toContain("waiting");
+		expect(syncState("signed-in", null, { ...synced, lastSyncedAt: null }).meta).toContain(
+			"first sync",
+		);
 		expect(syncState("signed-in", "a@b.co").canSignIn).toBe(false);
 	});
 

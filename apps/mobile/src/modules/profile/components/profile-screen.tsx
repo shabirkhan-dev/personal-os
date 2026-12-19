@@ -100,7 +100,7 @@ export function ProfileScreen() {
 	}, [hydrateProfile]);
 
 	const close = () => setSheet(null);
-	const sync = syncState(auth.status, auth.user?.email ?? null);
+	const sync = syncState(auth.status, auth.user?.email ?? null, backup);
 	const signedIn = auth.status === "signed-in";
 
 	/** Backs up first; if that fails, asks before leaving changes that only live on this phone. */

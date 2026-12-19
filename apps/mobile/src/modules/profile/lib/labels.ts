@@ -1,3 +1,4 @@
+import type { SyncState as EngineState } from "@/lib/sync/sync-engine";
 import type { AuthStatus } from "@/modules/auth/types/auth.types";
 import type { MicPermission } from "@/modules/onboarding/hooks/use-mic-permission";
 import type { HeightUnit, WeightUnit } from "@/modules/onboarding/lib/options";
@@ -44,12 +45,31 @@ export function weekStartLabel(weekStart: WeekStart): string {
 export type SyncState = { title: string; meta: string; canSignIn: boolean };
 
 /** The Sync row from the account state; nothing claims a sync that did not happen. */
-export function syncState(status: AuthStatus, email: string | null): SyncState {
+export function syncState(
+	status: AuthStatus,
+	email: string | null,
+	backup?: Pick<EngineState, "status" | "lastSyncedAt"> & {
+		counts: { pending: number; failed: number } | null;
+	},
+): SyncState {
 	switch (status) {
 		case "signed-in":
 			return {
 				title: "Sync",
-				meta: email ? `Synced to your account · ${email}` : "Synced to your account",
+				meta:
+					backup?.status === "syncing"
+						? "Syncing…"
+						: backup?.status === "error" || backup?.counts?.failed
+							? "Backup incomplete · Check Backup and restore"
+							: !backup?.counts
+								? "Checking backup…"
+								: backup.counts.pending
+									? "Changes waiting to sync"
+									: backup.lastSyncedAt === null
+										? "Waiting for first sync"
+										: email
+											? `Synced to your account · ${email}`
+											: "Synced to your account",
 				canSignIn: false,
 			};
 		case "offline":

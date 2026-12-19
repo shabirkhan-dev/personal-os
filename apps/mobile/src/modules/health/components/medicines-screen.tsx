@@ -1,3 +1,4 @@
+import { doseRecap } from "../lib/dose-recap";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { EmptyCard, FilterChip, ScreenTitle } from "@/components/module-ui";
@@ -17,7 +18,6 @@ import { usePoTheme } from "@/theme";
 import { newMedicineId, removeMedicine, saveMedicine } from "../data/health-actions";
 import { useHealthToday } from "../hooks/use-health";
 import {
-	adherence,
 	daysLeft,
 	MEDICINE_FORM_LABELS,
 	MEDICINE_FORMS,
@@ -70,7 +70,9 @@ export function MedicinesScreen() {
 	const stopped = data.medicines.filter((medicine) => !medicine.active);
 	const edit = (medicine: Medicine) => setEditing({ medicine, type: medicine.type });
 	const add = (type: MedicineType) => setEditing({ medicine: null, type });
-	const week = adherence(data.medicines, data.doses, now, 7);
+	const recap = doseRecap(data.medicines, data.doses, now);
+	const week = recap.total ? recap.taken / recap.total : null;
+	const [expanded, setExpanded] = useState(false);
 
 	return (
 		<HealthScreen
@@ -84,6 +86,26 @@ export function MedicinesScreen() {
 				eyebrow={week === null ? "What you take" : `Last 7 days · ${Math.round(week * 100)}% taken`}
 				title="Medicines and supplements"
 			/>
+			{!data.loading && recap.total > 0 ? (
+				<Card>
+					<CardHead title="Last 7 complete days" />
+					<PoText variant="body15">{`${recap.taken} taken · ${recap.skipped} skipped · ${recap.missed.length} unmarked`}</PoText>
+					{recap.missed.slice(0, expanded ? undefined : 3).map(({ medicine, minutes, day }) => (
+						<PoText
+							key={`${medicine.id}-${day}-${minutes}`}
+							variant="meta13"
+							tone="textSecondary"
+						>{`${day} · ${clockOf(minutes)} · ${medicine.name}`}</PoText>
+					))}
+					{recap.missed.length > 3 ? (
+						<PillButton
+							variant="secondary"
+							label={expanded ? "Show fewer" : "Show all unmarked"}
+							onPress={() => setExpanded(!expanded)}
+						/>
+					) : null}
+				</Card>
+			) : null}
 			{data.loading ? (
 				<SkeletonList count={2} label="your medicines" />
 			) : data.medicines.length === 0 ? (

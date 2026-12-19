@@ -45,6 +45,14 @@ const MIGRATIONS: readonly string[] = [
  */
 export class RecordStore {
 	private readonly listeners = new Set<Listener>();
+	private generation = 0;
+	/** Captured by one sync engine. Check synchronously before enqueueing each write. */
+	syncGuard() {
+		const generation = this.generation;
+		return () => {
+			if (generation !== this.generation) throw new Error("Sync account changed");
+		};
+	}
 	private queue: Promise<unknown> = Promise.resolve();
 
 	private constructor(
@@ -169,59 +177,68 @@ export class RecordStore {
 	markSynced(
 		records: readonly Pick<SyncRecord, "collection" | "id" | "updatedAt">[],
 		rejected: readonly { collection: string | null; id: string | null }[] = [],
+		guard?: () => void,
 	): Promise<void> {
-		return this.write([], async () => {
-			await Promise.all(
-				records.map((record) =>
-					this.db.run(
-						"UPDATE records SET dirty = ? WHERE collection = ? AND id = ? AND updated_at = ?",
-						[
-							rejected.some(
-								(item) =>
-									item.collection === record.collection && item.id === record.id.slice(0, 64),
-							)
-								? 2
-								: 0,
-							record.collection,
-							record.id,
-							record.updatedAt,
-						],
+		return this.write(
+			[],
+			async () => {
+				await Promise.all(
+					records.map((record) =>
+						this.db.run(
+							"UPDATE records SET dirty = ? WHERE collection = ? AND id = ? AND updated_at = ?",
+							[
+								rejected.some(
+									(item) =>
+										item.collection === record.collection && item.id === record.id.slice(0, 64),
+								)
+									? 2
+									: 0,
+								record.collection,
+								record.id,
+								record.updatedAt,
+							],
+						),
 					),
-				),
-			);
-		});
+				);
+			},
+			guard,
+		);
 	}
 
 	/** Applies changes from the server. A newer unsynced local edit wins and is pushed later. */
-	applyRemote(records: readonly SyncRecord[]): Promise<void> {
+	applyRemote(records: readonly SyncRecord[], guard?: () => void): Promise<void> {
 		const collections = records.map((record) => record.collection);
-		return this.write(collections, async () => {
-			const locals = await Promise.all(
-				records.map((record) => this.row(record.collection, record.id)),
-			);
-			const newer = records.filter((record, index) => {
-				const local = locals[index];
-				return !local || local.updated_at <= record.updatedAt;
-			});
-			await Promise.all(
-				newer.map((record) =>
-					this.db.run(
-						`INSERT INTO records (collection, id, data, updated_at, deleted_at, dirty)
+		return this.write(
+			collections,
+			async () => {
+				const locals = await Promise.all(
+					records.map((record) => this.row(record.collection, record.id)),
+				);
+				const newer = records.filter((record, index) => {
+					const local = locals[index];
+					return !local || local.updated_at <= record.updatedAt;
+				});
+				await Promise.all(
+					newer.map((record) =>
+						this.db.run(
+							`INSERT INTO records (collection, id, data, updated_at, deleted_at, dirty)
 						 VALUES (?, ?, ?, ?, ?, 0)
 						 ON CONFLICT (collection, id) DO UPDATE SET
 						   data = excluded.data, updated_at = excluded.updated_at,
 						   deleted_at = excluded.deleted_at, dirty = 0`,
-						[
-							record.collection,
-							record.id,
-							JSON.stringify(record.data),
-							record.updatedAt,
-							record.deletedAt,
-						],
+							[
+								record.collection,
+								record.id,
+								JSON.stringify(record.data),
+								record.updatedAt,
+								record.deletedAt,
+							],
+						),
 					),
-				),
-			);
-		});
+				);
+			},
+			guard,
+		);
 	}
 
 	async getMeta(key: string): Promise<string | null> {
@@ -231,30 +248,43 @@ export class RecordStore {
 		return rows[0]?.value ?? null;
 	}
 
-	setMeta(key: string, value: string | null): Promise<void> {
-		return this.write([], async () => {
-			if (value === null) await this.db.run("DELETE FROM meta WHERE key = ?", [key]);
-			else {
-				await this.db.run(
-					"INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-					[key, value],
-				);
-			}
-		});
+	setMeta(key: string, value: string | null, guard?: () => void): Promise<void> {
+		return this.write(
+			[],
+			async () => {
+				if (value === null) await this.db.run("DELETE FROM meta WHERE key = ?", [key]);
+				else {
+					await this.db.run(
+						"INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+						[key, value],
+					);
+				}
+			},
+			guard,
+		);
 	}
 
-	/** Removes every record and sync position (another account signed in). */
-	async clear(): Promise<void> {
-		const rows = await this.db.all<{ collection: string }>(
-			"SELECT DISTINCT collection FROM records",
-		);
-		await this.write(
-			rows.map((row) => row.collection),
-			async () => {
+	/** Queue the owner change and any wipe as one transaction. */
+	async claim(userId: string | null): Promise<void> {
+		const touched: string[] = [];
+		await this.write(touched, async () => {
+			const owner = await this.getMeta("sync.owner");
+			if (userId !== null && owner === userId) return;
+			this.generation++;
+			if (owner !== null || userId === null) {
+				const rows = await this.db.all<{ collection: string }>(
+					"SELECT DISTINCT collection FROM records",
+				);
+				touched.push(...rows.map((row) => row.collection));
 				await this.db.run("DELETE FROM records");
 				await this.db.run("DELETE FROM meta");
-			},
-		);
+			}
+			if (userId !== null)
+				await this.db.run("INSERT INTO meta (key,value) VALUES ('sync.owner',?)", [userId]);
+		});
+	}
+	clear() {
+		return this.claim(null);
 	}
 
 	/** Called after every committed write with the collections it touched. */
@@ -276,8 +306,13 @@ export class RecordStore {
 	}
 
 	/** Writes run one at a time, each in a transaction, then listeners hear about them. */
-	private write(collections: readonly string[], task: () => Promise<void>): Promise<void> {
+	private write(
+		collections: readonly string[],
+		task: () => Promise<void>,
+		guard?: () => void,
+	): Promise<void> {
 		const run = this.queue.then(async () => {
+			guard?.();
 			await this.db.transaction(task);
 			if (collections.length > 0) this.emit(new Set(collections));
 		});

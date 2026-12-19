@@ -1,3 +1,5 @@
+import { duplicatePayments, paymentKey } from "../lib/payment-history";
+import { billMonthOf } from "../lib/finance-math";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { EmptyCard, FilterChip, ScreenTitle } from "@/components/module-ui";
@@ -23,31 +25,57 @@ export function HistoryScreen() {
 	const [offset, setOffset] = useState(0);
 	const [open, setOpen] = useState<Entry | null>(null);
 	const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-	const list = inMonth(data.entries, now, offset);
+	const [filter, setFilter] = useState<"All" | "Bills" | "Duplicates">("All");
+	const duplicates = duplicatePayments(data.entries);
+	const duplicate = (entry: Entry) => duplicates.has(paymentKey(entry) ?? "");
+	const list =
+		filter === "Duplicates"
+			? data.entries.filter(duplicate)
+			: inMonth(data.entries, now, offset).filter((entry) => filter === "All" || entry.billId);
 	const groups = dayGroups(list);
 	const hasEarlier = data.entries.some((entry) => new Date(entry.at) < month);
 
 	return (
 		<FinanceScreen>
 			<ScreenTitle
-				eyebrow={`${MONTHS[month.getMonth()]} · ${list.length} ${list.length === 1 ? "entry" : "entries"}`}
+				eyebrow={`${filter === "Duplicates" ? "All dates" : MONTHS[month.getMonth()]} · ${list.length} ${list.length === 1 ? "entry" : "entries"}`}
 				title="History"
 			>
-				<FilterChip label="This month" selected={offset === 0} onPress={() => setOffset(0)} />
-				<FilterChip label="Last month" selected={offset === -1} onPress={() => setOffset(-1)} />
-				{hasEarlier && offset <= -1 ? (
-					<FilterChip
-						label="Earlier"
-						selected={offset < -1}
-						onPress={() => setOffset(offset - 1)}
-					/>
+				{filter !== "Duplicates" ? (
+					<>
+						<FilterChip label="This month" selected={offset === 0} onPress={() => setOffset(0)} />
+						<FilterChip label="Last month" selected={offset === -1} onPress={() => setOffset(-1)} />
+						{hasEarlier && offset <= -1 ? (
+							<FilterChip
+								label="Earlier"
+								selected={offset < -1}
+								onPress={() => setOffset(offset - 1)}
+							/>
+						) : null}
+					</>
 				) : null}
 			</ScreenTitle>
+			<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+				{(["All", "Bills", "Duplicates"] as const).map((name) => (
+					<FilterChip
+						key={name}
+						label={name}
+						selected={filter === name}
+						onPress={() => setFilter(name)}
+					/>
+				))}
+			</View>
 			{groups.length === 0 ? (
 				<EmptyCard
 					icon="Wallet"
 					title="Nothing logged here"
-					body="Type what you spent on Finance's Home, like “fuel 1500”."
+					body={
+						filter === "Duplicates"
+							? "No repeated bill months found."
+							: filter === "Bills"
+								? "No bill payments for this period."
+								: "Log a transaction on Finance Home."
+					}
 				/>
 			) : null}
 			{groups.map((group) => (
@@ -80,6 +108,12 @@ export function HistoryScreen() {
 								<PoText variant="row15" numberOfLines={1}>
 									{entry.title}
 								</PoText>
+								{entry.billId ? (
+									<PoText
+										variant="meta13"
+										tone={duplicate(entry) ? "textWarning" : "textSecondary"}
+									>{`Covers ${billMonthOf(entry)}${duplicate(entry) ? " · Check duplicate" : ""}`}</PoText>
+								) : null}
 								<PoText variant="meta13" tone="textTertiary" numberOfLines={1}>
 									{`${entryLine(entry, now, false)} · ${entry.method === "wallet" ? "wallet" : entry.method}`}
 								</PoText>

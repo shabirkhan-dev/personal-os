@@ -15,12 +15,13 @@ export type LockSettings = {
 	/** Seconds away before it locks again: 0 is every time. */
 	after: number;
 	privacy: boolean;
+	privateModules: boolean;
 };
 
 export const LOCK_AFTER_CHOICES = [0, 60, 300, 900] as const;
 
 const KEY = "personal-os.app-lock";
-const DEFAULTS: LockSettings = { enabled: false, after: 60, privacy: false };
+const DEFAULTS: LockSettings = { enabled: false, after: 60, privacy: false, privateModules: false };
 
 type LockState = {
 	hydrated: boolean;

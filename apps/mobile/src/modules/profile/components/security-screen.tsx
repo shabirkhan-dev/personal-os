@@ -89,6 +89,16 @@ export function SecurityScreen() {
 				/>
 				{settings.enabled ? (
 					<>
+						<ToggleRow
+							title="Lock Finance and Health on entry"
+							meta="Ask again when opening either module. Summaries in other screens, search and exports remain visible."
+							value={settings.privateModules}
+							onChange={(privateModules) => {
+								void authenticate("Change module lock")
+									.then((ok) => (ok ? save({ privateModules }) : undefined))
+									.catch(() => setNotice("Could not verify your identity."));
+							}}
+						/>
 						<PoText variant="meta13" tone="textSecondary">
 							Lock again when I've been away
 						</PoText>

@@ -233,6 +233,7 @@ export function AssistantChat() {
 	const [review, setReview] = useState(false);
 	const [undoing, setUndoing] = useState(false);
 	const cards = reviewActions(conversation);
+	const pendingCount = cards.filter((card) => card.kind === "approval").length;
 	const reviewing = review && cards.length > 0;
 	const undo = (callId: string) => {
 		if (undoing || thinking) return;
@@ -295,6 +296,12 @@ export function AssistantChat() {
 					label={reviewing ? "Back to conversation" : `Review actions (${cards.length})`}
 					onPress={() => setReview(!reviewing)}
 				/>
+			) : null}
+			{pendingCount > 0 ? (
+				<PoText variant="meta13" tone="textSecondary">
+					{pendingCount} awaiting review. Changes run in order after all decisions. Declined steps
+					are skipped. Undo completed changes newest first.
+				</PoText>
 			) : null}
 			<ScrollView
 				ref={scroll}

@@ -23,7 +23,7 @@ const PERIODIC_MS = 5 * 60_000;
 type SyncContextValue = SyncState & {
 	counts: { pending: number; failed: number } | null;
 	/** Pushes and pulls now; resolves when done (rejects offline). */
-	syncNow: () => Promise<void>;
+	syncNow: (retryFailed?: boolean) => Promise<void>;
 };
 
 const idle: SyncState = { status: "idle", lastSyncedAt: null, error: null };
@@ -65,14 +65,27 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 		};
 	}, [queryClient]);
 
-	useEffect(() => engine?.subscribe(setState), [engine]);
+	useEffect(
+		() =>
+			engine?.subscribe((next) =>
+				setState((previous) => ({
+					...next,
+					lastSyncedAt: next.lastSyncedAt ?? previous.lastSyncedAt,
+				})),
+			),
+		[engine],
+	);
 
 	const ready = engine !== null && userId !== null && claimedBy === userId;
 
-	const syncNow = useCallback(async () => {
-		if (!engine || !ready) throw new Error("Sign in to sync");
-		await engine.sync();
-	}, [engine, ready]);
+	const syncNow = useCallback(
+		async (retryFailed = false) => {
+			if (!engine || !ready) throw new Error("Sign in to sync");
+			if (retryFailed) await engine.retryFailed();
+			else await engine.sync();
+		},
+		[engine, ready],
+	);
 
 	const syncQuietly = useCallback(() => {
 		if (!engine || !ready) return;
@@ -90,7 +103,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 			.then(async (store) => {
 				if (cancelled) return;
 				await claimStore(store, userId);
+				const completed = await store.getMeta("sync.completed");
 				if (cancelled) return;
+				setState({ ...idle, lastSyncedAt: completed ? Number(completed) : null });
 				setEngine(
 					createSyncEngine({
 						store,
@@ -162,7 +177,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 							if (!disposed && request === version) setCounts(null);
 						});
 				};
-				unsubscribe = store.subscribe(refresh);
+				const stopStore = store.subscribe(refresh);
+				const stopEngine = engine.subscribe(refresh);
+				unsubscribe = () => {
+					stopStore();
+					stopEngine();
+				};
 				refresh();
 			})
 			.catch((error: unknown) => console.warn("[sync] could not read pending changes", error));
@@ -170,7 +190,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 			disposed = true;
 			unsubscribe?.();
 		};
-	}, [ready, engine, state]);
+	}, [ready, engine]);
 	const value = useMemo(
 		() => ({ ...(ready ? state : idle), counts: ready ? counts : null, syncNow }),
 		[ready, state, counts, syncNow],

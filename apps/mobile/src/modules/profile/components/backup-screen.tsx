@@ -1,3 +1,5 @@
+import { useSync } from "@/lib/sync/sync-provider";
+import { useAuth } from "@/modules/auth";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -40,6 +42,8 @@ function ago(iso: string | null): string {
  */
 export function BackupScreen() {
 	const { colors, preference, setPreference } = usePoTheme();
+	const sync = useSync();
+	const auth = useAuth();
 	const [photos, setPhotos] = useState(true);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -143,6 +147,41 @@ export function BackupScreen() {
 
 	return (
 		<ModuleScreen label="Backup" tab="profile" onHome={() => router.dismissTo("/")}>
+			{auth.status === "signed-in" ? (
+				<View style={[styles.hero, { backgroundColor: colors.bgSurface }]}>
+					<PoText variant="row15">Account sync</PoText>
+					<PoText variant="meta13" tone="textSecondary">
+						{sync.lastSyncedAt
+							? `Last completed · ${new Date(sync.lastSyncedAt).toLocaleString()}`
+							: "No completed sync on this phone yet"}
+					</PoText>
+					<PoText variant="body15">
+						{sync.counts
+							? `${sync.counts.pending} pending · ${sync.counts.failed} failed`
+							: "Checking changes…"}
+					</PoText>
+					{sync.status === "error" ? (
+						<PoText variant="meta13" tone="textSecondary">
+							Sync incomplete. Retry when connected. Save a file before erasing this phone.
+						</PoText>
+					) : null}
+					<PillButton
+						label={
+							sync.status === "syncing"
+								? "Syncing…"
+								: sync.counts?.failed
+									? "Retry failed records"
+									: "Sync now"
+						}
+						disabled={!sync.counts || sync.status === "syncing" || busy !== null}
+						onPress={() =>
+							void sync
+								.syncNow(true)
+								.catch(() => setNotice("Sync incomplete. Check your connection or save a file."))
+						}
+					/>
+				</View>
+			) : null}
 			<View style={[styles.hero, { backgroundColor: colors.bgSurface }]}>
 				<PoText variant="eyebrow11" tone="textTertiary">
 					EVERYTHING, IN ONE FILE

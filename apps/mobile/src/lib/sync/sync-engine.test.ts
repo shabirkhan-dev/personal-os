@@ -268,10 +268,25 @@ test("the UTF-8 budget includes envelope, cursor, separators and escaped values"
 		...sized(String(i), 0),
 		data: "日".repeat(18000) + '"',
 	}));
+	const encoder = new TextEncoder();
 	const bytes = (changes: SyncRecord[]) =>
-		new TextEncoder().encode(JSON.stringify({ cursor: "123", changes })).length;
+		encoder.encode(JSON.stringify({ cursor: "123", changes })).length;
 	const batch = withinBudget(rows, 512 * 1024, "123");
 	expect(bytes(batch)).toBeLessThanOrEqual(512 * 1024);
 	expect(withinBudget(rows, bytes(rows.slice(0, 2)) - 1, "123")).toHaveLength(1);
 	expect(withinBudget(rows, bytes(rows.slice(0, 2)), "123")).toHaveLength(2);
+});
+
+test("retry sends a failed record and stores completion for this owner only", async () => {
+	const store = await RecordStore.open(memoryDriver());
+	await claimStore(store, "a");
+	await store.put("apps", "1", {});
+	await store.markSynced(await store.pending(1), [{ collection: "apps", id: "1" }]);
+	const server = fakeServer();
+	const engine = createSyncEngine({ store, transport: server.transport, clock: () => 123 });
+	await engine.retryFailed();
+	expect(server.rows.size).toBe(1);
+	expect(await store.getMeta("sync.completed")).toBe("123");
+	await claimStore(store, "b");
+	expect(await store.getMeta("sync.completed")).toBeNull();
 });

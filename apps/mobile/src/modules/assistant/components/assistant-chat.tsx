@@ -1,3 +1,5 @@
+import { reviewActions } from "../lib/conversation";
+import { PillButton } from "@/components/ui/pill-button";
 import type { ThreadMessage } from "@personal-os/domain/assistant";
 import { textStyles } from "@personal-os/tokens";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -228,6 +230,15 @@ export function AssistantChat() {
 	const thinking = status === "thinking";
 
 	const messages = conversation.messages;
+	const [review, setReview] = useState(false);
+	const [undoing, setUndoing] = useState(false);
+	const cards = reviewActions(conversation);
+	const reviewing = review && cards.length > 0;
+	const undo = (callId: string) => {
+		if (undoing || thinking) return;
+		setUndoing(true);
+		void assistant.undo(callId).finally(() => setUndoing(false));
+	};
 	const voice = useVoiceInput();
 	const listening = voice.status === "listening" || voice.status === "starting";
 	const canTalk = deviceSpeechModule !== null && voice.status !== "unavailable";
@@ -236,7 +247,8 @@ export function AssistantChat() {
 	const speakAnswer = useRef(false);
 
 	const send = (text: string, spoken = false) => {
-		if (!text.trim() || thinking) return;
+		if (!text.trim() || thinking || undoing) return;
+		setReview(false);
 		haptics.tap();
 		speakAnswer.current = spoken;
 		assistant.send(text);
@@ -277,16 +289,44 @@ export function AssistantChat() {
 
 	return (
 		<View style={styles.root}>
+			{cards.length > 0 ? (
+				<PillButton
+					variant="secondary"
+					label={reviewing ? "Back to conversation" : `Review actions (${cards.length})`}
+					onPress={() => setReview(!reviewing)}
+				/>
+			) : null}
 			<ScrollView
 				ref={scroll}
 				style={styles.root}
 				// Follows the answer as it streams in.
-				onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+				onContentSizeChange={() =>
+					reviewing
+						? scroll.current?.scrollTo({ y: 0 })
+						: scroll.current?.scrollToEnd({ animated: true })
+				}
 				contentContainerStyle={styles.list}
 				keyboardShouldPersistTaps="handled"
 				showsVerticalScrollIndicator={false}
 			>
-				{messages.length === 0 ? (
+				{reviewing ? (
+					cards.map((card) => (
+						<AnswerCardView
+							key={card.kind + card.callId}
+							card={card}
+							actions={{
+								live: true,
+								busy: thinking || undoing,
+								onDecide: (id, ok) => {
+									setReview(false);
+									assistant.decide(id, ok);
+								},
+								onUndo: undo,
+								onChoose: send,
+							}}
+						/>
+					))
+				) : messages.length === 0 ? (
 					<View style={styles.empty}>
 						<View style={[styles.spark, { backgroundColor: colors.accentSubtle }]}>
 							<Icon name="Filled/Sparkle" size={22} color={colors.accentDefault} />
@@ -294,7 +334,7 @@ export function AssistantChat() {
 						<PoText variant="title18">What can I do for you?</PoText>
 						<PoText variant="meta13" tone="textSecondary" style={styles.center}>
 							I can see every part of your day: money, food, training, care, prayers, your job hunt,
-							wardrobe, wishlist and calendar. I ask before changing anything.
+							wardrobe, wishlist and calendar. Choose when I ask before making changes in Profile.
 						</PoText>
 						<View style={styles.starters}>
 							{starters(place).map((text) => (
@@ -322,9 +362,9 @@ export function AssistantChat() {
 							thinking={thinking && index === messages.length - 1}
 							actions={{
 								live: index >= messages.length - 2,
-								busy: thinking,
+								busy: thinking || undoing,
 								onDecide: assistant.decide,
-								onUndo: (callId) => void assistant.undo(callId),
+								onUndo: undo,
 								onChoose: send,
 							}}
 						/>

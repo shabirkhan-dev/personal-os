@@ -64,7 +64,7 @@ export function createSyncEngine(options: {
 
 	/** One push-and-pull round; repeats until nothing is pending or waiting on the server. */
 	const runRound = async (round: number): Promise<void> => {
-		if (round >= MAX_ROUNDS) return;
+		if (round >= MAX_ROUNDS) throw new Error("Backup incomplete. Sync again to continue.");
 		const pending = await store.pending(PUSH_BATCH);
 		const changes = withinBudget(pending, PUSH_BYTES);
 		const cursor = await store.getMeta(CURSOR_KEY);
@@ -74,8 +74,7 @@ export function createSyncEngine(options: {
 
 		await store.applyRemote([...response.conflicts, ...response.changes], guard);
 		await store.setMeta(CURSOR_KEY, response.cursor, guard);
-		const caughtUp =
-			!response.hasMore && changes.length === pending.length && pending.length < PUSH_BATCH;
+		const caughtUp = !response.hasMore && (await store.backupCounts()).pending === 0;
 		if (!caughtUp) await runRound(round + 1);
 	};
 

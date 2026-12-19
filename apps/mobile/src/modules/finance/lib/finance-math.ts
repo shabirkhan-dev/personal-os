@@ -143,7 +143,7 @@ export function project(
 		(settings.monthlyIncome + (jobFrom !== null && time >= jobFrom ? pay : 0) - cost) / MONTH_DAYS;
 	const at = (target: Date) => {
 		let value = balance;
-		for (let time = today.getTime(); time < target.getTime(); time += DAY_MS) value += dayNet(time);
+		for (let date = today; date < target; date = addDays(date, 1)) value += dayNet(date.getTime());
 		return Math.max(0, Math.round(value));
 	};
 	const points = [{ at: today, balance: Math.round(balance) }];
@@ -155,10 +155,10 @@ export function project(
 	let runsOut: Date | null = null;
 	let value = balance;
 	for (let day = 0; day < 730; day += 1) {
-		const time = today.getTime() + day * DAY_MS;
+		const time = addDays(today, day).getTime();
 		value += dayNet(time);
 		if (value <= 0) {
-			runsOut = new Date(time + DAY_MS);
+			runsOut = addDays(today, day + 1);
 			break;
 		}
 	}

@@ -1,3 +1,4 @@
+import { getRecordStore } from "@/lib/db/database";
 import { newEntry, payBillOps, unpaidBill } from "@personal-os/domain/finance";
 import { listItems, removeItem, saveItem } from "@/lib/db/collection";
 import { monthKey, newId } from "@/lib/day";
@@ -190,9 +191,14 @@ export async function deleteBill(bill: Bill): Promise<void> {
 
 /** "Pay Rs 2,400": a spending entry for the bill and the month marked paid. */
 export async function payBill(bill: Bill, due: Date, now = new Date()): Promise<Entry> {
-	const paid = payBillOps(bill, due, now);
-	await saveItem(financeEntries, paid.entry);
-	await saveItem(financeBills, paid.bill);
+	const store = await getRecordStore();
+	const current = financeBills.parse(await store.get(financeBills.name, bill.id));
+	if (!current) throw new Error("This bill no longer exists.");
+	const paid = payBillOps(current, due, now);
+	await store.applyLocal([
+		{ collection: financeEntries.name, id: paid.entry.id, data: paid.entry },
+		{ collection: financeBills.name, id: current.id, data: paid.bill },
+	]);
 	return paid.entry;
 }
 

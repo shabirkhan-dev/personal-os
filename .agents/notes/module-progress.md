@@ -21,8 +21,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Implemented · review pending |
 | 16 | Search | Answer historical queries with date filters and links to source records | Implemented · review pending |
 | 17 | Templates | Preview, customize and safely reapply plans without duplicates | Implemented · review pending |
-| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Next |
-| 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Queued |
+| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Implemented · review pending |
+| 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Next |
 
 ## Completion checks
 
@@ -158,7 +158,12 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Search by YYYY-MM-DD, or combine words with a 7, 30 or 90 day window. Show total matches and dates. Open matching transactions, training sessions and calendar events. Distinguish transfers and refunds.
 - 476 tests passed. Health links open the relevant list. Dates for applications and clothes reflect creation. Calendar indexes the saved start date. Verify route loading on device. Templates follow.
 
-## Templates · pos-104
+## Templates · [pos-104](https://github.com/shabirkhan-dev/personal-os/pull/154)
 
 - Check live data when opening and applying a template. Skip matching records, protect challenge progress, filter repeated routine steps and let people select individual budget and minimum items. Preview product and area additions and confirm replacements.
 - 478 tests passed. Duplicate detection uses saved IDs and normalized names or card content. Renamed records with new IDs can appear new. Verify partial failures, repeat imports and capacity limits on device. Profile and Settings follow.
+
+## Profile and Settings · pos-105
+
+- Separate daily backup settings by account and restrict cleanup to that schedule's files. Pause unassigned legacy schedules until the folder is chosen again. Automatic writes check storage ownership. Confirm sharing readable files and preview new, matching and removed records before restore.
+- Default to keeping local setup, home, profile and theme. Module settings still restore with their records. Reject duplicate or missing record IDs. 481 tests passed. Test account changes, permissions, folder access and photo restore on device. Restore spans files and database writes and is not atomic. Onboarding follows.

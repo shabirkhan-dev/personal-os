@@ -40,7 +40,17 @@ export function parseBackup(text: string): ParsedBackup {
 	}
 	const records: Record<string, unknown[]> = {};
 	for (const [name, list] of Object.entries(raw.records)) {
-		if (/^[a-z][a-z0-9-]{0,63}$/.test(name) && Array.isArray(list)) records[name] = list;
+		if (!/^[a-z][a-z0-9-]{0,63}$/.test(name)) continue;
+		if (
+			!Array.isArray(list) ||
+			list.some((item) => !idOf(item)) ||
+			new Set(list.map(idOf)).size !== list.length
+		)
+			return {
+				ok: false,
+				reason: "Missing or repeated record IDs in " + name + ". Choose another backup.",
+			};
+		records[name] = list;
 	}
 	const photos: Record<string, string> = {};
 	if (isObject(raw.photos)) {
@@ -190,4 +200,33 @@ export function backupsToPrune(names: readonly string[], keep = KEEP_BACKUPS): s
 		.toSorted()
 		.toReversed()
 		.slice(keep);
+}
+
+export function backupSettingsKey(owner: string | null) {
+	return (
+		"personal-os.backup.auto." +
+		(owner === null
+			? "guest"
+			: "user." + Array.from(owner, (c) => c.codePointAt(0)?.toString(16)).join("-"))
+	);
+}
+
+export function restoreImpact(backup: BackupFile, current: Record<string, unknown[]>) {
+	const plan = planRestore(backup.records, current, "replace");
+	const ids = new Set(
+		Object.entries(current).flatMap(([collection, rows]) =>
+			rows.map((row) => JSON.stringify([collection, idOf(row)])),
+		),
+	);
+	const updates = plan.puts.filter((row) =>
+		ids.has(JSON.stringify([row.collection, row.id])),
+	).length;
+	return { updates, adds: plan.puts.length - updates, removes: plan.removes.length };
+}
+
+export function scopedPruning(names: readonly string[], prefix: string) {
+	if (!prefix) return [];
+	return backupsToPrune(
+		names.filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length)),
+	).map((name) => prefix + name);
 }

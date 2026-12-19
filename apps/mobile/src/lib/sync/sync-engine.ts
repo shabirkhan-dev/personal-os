@@ -66,8 +66,8 @@ export function createSyncEngine(options: {
 	const runRound = async (round: number): Promise<void> => {
 		if (round >= MAX_ROUNDS) throw new Error("Backup incomplete. Sync again to continue.");
 		const pending = await store.pending(PUSH_BATCH);
-		const changes = withinBudget(pending, PUSH_BYTES);
 		const cursor = await store.getMeta(CURSOR_KEY);
+		const changes = withinBudget(pending, PUSH_BYTES, cursor);
 		guard();
 		const response = await transport({ cursor, changes });
 		await store.markSynced(changes, response.rejected, guard);
@@ -117,11 +117,16 @@ export function createSyncEngine(options: {
 }
 
 /** The longest prefix that fits in `budget` bytes of JSON; always at least one record. */
-export function withinBudget(records: readonly SyncRecord[], budget: number): SyncRecord[] {
+export function withinBudget(
+	records: readonly SyncRecord[],
+	budget: number,
+	cursor: string | null = null,
+): SyncRecord[] {
 	const out: SyncRecord[] = [];
-	let used = 0;
+	const encoder = new TextEncoder();
+	let used = encoder.encode(JSON.stringify({ cursor, changes: [] })).length;
 	for (const record of records) {
-		const size = JSON.stringify(record).length;
+		const size = encoder.encode(JSON.stringify(record)).length + (out.length ? 1 : 0);
 		if (out.length > 0 && used + size > budget) break;
 		out.push(record);
 		used += size;

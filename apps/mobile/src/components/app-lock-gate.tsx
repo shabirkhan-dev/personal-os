@@ -1,4 +1,7 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePathname } from "expo-router";
+import { useHomeView } from "@/modules/home/store/home-view";
+import { privateArea } from "@/lib/security/private-area";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { LogoMark } from "@/components/icons/logo-mark";
 import { PillButton } from "@/components/ui/pill-button";
@@ -16,6 +19,14 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 	const [away, setAway] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const asking = useRef(false);
+	const path = usePathname();
+	const view = useHomeView((state) => state.data.view);
+	const area = settings.enabled && settings.privateModules ? privateArea(path, view) : null;
+	const [granted, setGranted] = useState<string | null>(null);
+	const needsUnlock = locked || (area !== null && area !== granted);
+	useEffect(() => {
+		setGranted((previous) => (previous === area ? previous : null));
+	}, [area]);
 
 	useEffect(() => {
 		hydrate().catch((error: unknown) => {
@@ -35,12 +46,15 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 		return () => subscription.remove();
 	}, [hydrate, left, returned]);
 
-	const ask = () => {
+	const ask = useCallback(() => {
 		if (asking.current) return;
 		asking.current = true;
 		setFailed(false);
 		unlock()
-			.then((ok) => setFailed(!ok))
+			.then((ok) => {
+				if (ok) setGranted(area);
+				setFailed(!ok);
+			})
 			.catch((error: unknown) => {
 				console.warn("[lock] unlock failed", error);
 				setFailed(true);
@@ -48,22 +62,28 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 			.finally(() => {
 				asking.current = false;
 			});
-	};
+	}, [area, unlock]);
 
 	// Ask as soon as the lock shows, and again each time the app comes back locked.
 	useEffect(() => {
-		if (hydrated && locked && !away) ask();
-		// oxlint-disable-next-line react/exhaustive-deps -- ask once per lock
-	}, [hydrated, locked, away]);
+		if (hydrated && needsUnlock && !away) ask();
+	}, [hydrated, needsUnlock, away, ask]);
 
-	const covered = !hydrated || locked || (away && (settings.enabled || settings.privacy));
+	const covered = !hydrated || needsUnlock || (away && (settings.enabled || settings.privacy));
 	return (
 		<View style={styles.root}>
-			{children}
+			<View
+				style={styles.root}
+				accessibilityElementsHidden={covered}
+				importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+				pointerEvents={covered ? "none" : "auto"}
+			>
+				{children}
+			</View>
 			{covered ? (
 				<View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: colors.bgApp }]}>
 					<LogoMark size={56} />
-					{hydrated && locked ? (
+					{hydrated && needsUnlock ? (
 						<>
 							<PoText variant="title18">Personal OS is locked</PoText>
 							<PoText variant="meta13" tone="textSecondary" style={styles.center}>

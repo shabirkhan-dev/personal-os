@@ -1,3 +1,5 @@
+import { ConstraintFields, type Constraints } from "./constraint-fields";
+import { orderWarnings } from "../lib/constraints";
 import { typicalMinutes } from "../lib/reflection";
 import { refreshDraft } from "../lib/replan";
 import { useCalendar } from "@/modules/calendar/hooks/use-calendar";
@@ -28,7 +30,7 @@ import { dailyAiMessage, useDailyAi } from "../services/daily-ai";
 import { AgendaRow, Card } from "./daily-cards";
 import { DailyScreen } from "./daily-screen";
 
-type Draft = {
+type Draft = Constraints & {
 	cadence: Routine["cadence"] | null;
 	priority: (typeof PRIORITIES)[number];
 	fixed: boolean;
@@ -107,6 +109,7 @@ function PlanEditor({
 		items.filter((item) => !item.done && item.activity?.state !== "skipped"),
 		appointments,
 	);
+	conflicts.push(...orderWarnings(items));
 	const typical = draft?.id ? typicalMinutes(data.logs, draft.id, today) : null;
 	const selected = items.find((item) => item.id === draft?.id);
 	const gaps = freeGaps(
@@ -123,6 +126,9 @@ function PlanEditor({
 		setNotice(null);
 		setDraft({
 			id: block.id,
+			preparation: String(block.preparation ?? ""),
+			recovery: String(block.recovery ?? ""),
+			after: block.after ?? "",
 			cadence: null,
 			priority: block.priority ?? "Important",
 			fixed: fixedTime(block),
@@ -142,7 +148,17 @@ function PlanEditor({
 			setNotice("Give the block a name and a time like 14:30.");
 			return;
 		}
+		const preparation = Number(draft.preparation);
+		const recovery = Number(draft.recovery);
 		const length = Number(draft.length);
+		if (
+			[preparation, recovery].some((n) => !Number.isInteger(n) || n < 0 || n > 180) ||
+			minutes < preparation ||
+			minutes + length + recovery > 1440
+		) {
+			setNotice("Use 0–180 minutes for each buffer and keep both within today.");
+			return;
+		}
 		const minimum = Number(draft.minimum || draft.length);
 		const deadline = draft.deadline.trim() ? readClock(draft.deadline, false) : undefined;
 		if (
@@ -160,6 +176,9 @@ function PlanEditor({
 		}
 		const next: Block = {
 			id: draft.id ?? newId(),
+			...(draft.after ? { after: draft.after } : {}),
+			...(preparation ? { preparation } : {}),
+			...(recovery ? { recovery } : {}),
 			priority: draft.priority,
 			fixed: draft.fixed,
 			...(draft.minimum ? { minimumLength: minimum } : {}),
@@ -170,11 +189,12 @@ function PlanEditor({
 			detail: `${MODULE_LABELS[draft.module]} · ${length >= 60 ? hoursLabel(length) : `${length} min`}`,
 			module: draft.module,
 		};
+		const { after: _todayOnly, ...repeated } = next;
 		const nextRoutines =
 			draft.cadence && next.module === "daily-life"
 				? [
 						...routines.filter((rule) => rule.block.id !== next.id),
-						{ block: next, cadence: draft.cadence, weekday: now.getDay() },
+						{ block: repeated, cadence: draft.cadence, weekday: now.getDay() },
 					]
 				: routines;
 		setBlocks(
@@ -217,6 +237,9 @@ function PlanEditor({
 				onPress: () =>
 					setDraft({
 						id: null,
+						preparation: "",
+						recovery: "",
+						after: "",
 						cadence: null,
 						priority: "Important",
 						fixed: false,
@@ -240,8 +263,8 @@ function PlanEditor({
 			<Card tone="accent">
 				<PoText variant="title18">{target ? "Find a later time" : "Adjust my day"}</PoText>
 				<PoText variant="meta13" tone="textSecondary">
-					Keep appointments, fixed blocks and completed work in place. Shorten only where you set a
-					minimum. Changes stay here until you save.
+					Keep appointments, fixed blocks, task order and buffers in place. Shorten only where you
+					set a minimum. Changes stay here until you save.
 				</PoText>
 				{!target ? (
 					<View style={styles.chips}>
@@ -568,6 +591,11 @@ function PlanEditor({
 								/>
 							))}
 						</View>
+						<ConstraintFields
+							draft={draft}
+							blocks={blocks}
+							change={(values) => setDraft({ ...draft, ...values })}
+						/>
 						{draft.module === "daily-life" ? (
 							<>
 								<PoText variant="row15">Apply these details to</PoText>

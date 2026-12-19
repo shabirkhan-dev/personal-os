@@ -4,7 +4,7 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 
 | Order | Module | Acceptance scenario | State |
 |---|---|---|---|
-| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-85 |
+| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-86 |
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Next |
 | 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Queued |
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
@@ -39,7 +39,7 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Implemented Catch up, Busy, Low energy and targeted Later previews. Fixed commitments, personal event duration, priorities, minimum lengths and deadlines constrain placement. Unplaced work stays visible. Refresh keeps existing work. Undo covers the last draft edit.
 - Implemented separate plan timers, pause and resume, partial work, skip reasons, completion and reopen. Timed personal events appear in Now. Closing the day compares measured time with estimates and lets you select personal work for tomorrow. After three measured completions the editor offers the median duration.
 - Local evidence includes 423 passing mobile and domain tests, 11 new cases, workspace type checks, lint and architecture checks. Restart coverage here is a serialization test. Device restart, offline sync and screen reader checks remain open.
-- After pos-85 the next items are dependencies, travel and recovery buffers, additional modes, and review of suggestions. Home follows Daily Life.
+- Task order and buffers are covered by pos-86. Home follows Daily Life.
 
 ### Device verification queue
 
@@ -48,9 +48,15 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 3. Close the day with one unfinished task selected. Check tomorrow for exactly one copy. Reconnect, sync and check a second device.
 4. Repeat with large text and a screen reader. Check sheet scrolling, focus, labels, button reachability and errors.
 
-### pos-85 · Previous save and recurring personal routines
+### pos-85 · [Previous save and recurring personal routines](https://github.com/shabirkhan-dev/personal-os/pull/134)
 
 - Preview the previous saved version, retaining tracked work and live appointments. Saving stores one previous version alongside the plan. Changes to the draft can still be undone.
 - Personal blocks can repeat daily, on weekdays, on weekends or weekly. A one-day change leaves the repeat schedule intact. Stop repeating ends future occurrences when saved. The scheduled copy takes precedence over carryover with the same ID.
 - Local verification passed with 427 tests, type checks, architecture checks and lint with existing warnings. Four new cases cover weekday selection, gaps between saved plans, stopping, malformed rules, deduplication and restoration.
 - Device checks remain open. Test a weekly task across a time zone change, save a one-day edit, skip it, carry it and restore the previous version after a restart.
+
+### pos-86 · Task order, preparation and recovery
+
+- Schedule a block after another task today. Previews account for prerequisite order, priority among eligible blocks, reserved preparation or travel time and recovery. Missing or skipped prerequisites and cycles stay visible for manual review. Manual schedules can still be saved with warnings.
+- 431 tests passed. Workspace type checks, architecture and lint passed with existing warnings. Local checks cover buffer conflicts, later moves with fixed dependents, circular or missing tasks, and persistence. Verify time entry, ordering and long task lists on a phone.
+- Next in Daily Life are additional day modes, energy and location preferences, feedback on suggestions and device verification. Home remains next in the module queue.

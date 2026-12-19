@@ -25,6 +25,8 @@ export function carryBlocks(agenda: readonly AgendaItem[], ids: readonly string[
 				minutes: item.minutes,
 				length: item.length,
 			};
+			if (item.preparation) carried.preparation = item.preparation;
+			if (item.recovery) carried.recovery = item.recovery;
 			if (item.priority) carried.priority = item.priority;
 			if (item.minimumLength) carried.minimumLength = item.minimumLength;
 			return carried;

@@ -94,12 +94,12 @@ export function PhoneHealthCard() {
 			</View>
 			{health.report && !health.syncing ? (
 				<PoText variant="meta13" tone="textSecondary">
-					{reportLine(health.report, store.name)}
+					{reportLine(health.report, store.name)} {health.report.saved} saved.
 				</PoText>
 			) : null}
 			{health.report && health.report.failed.length > 0 ? (
 				<PoText variant="meta13" tone="textWarning">
-					{`Couldn't read ${health.report.failed.length === 1 ? "one type" : `${health.report.failed.length} types`} this time. They'll be tried again.`}
+					{`Couldn't read ${health.report.failed.length === 1 ? "one type" : `${health.report.failed.length} types`} this time. Check access for ${health.report.failed.join(", ")} and sync again.`}
 				</PoText>
 			) : null}
 			{health.error ? (

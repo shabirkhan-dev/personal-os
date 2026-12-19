@@ -1,3 +1,4 @@
+import { doseRecap } from "./dose-recap";
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
 import { healthNotes } from "./health-insights";
@@ -120,4 +121,30 @@ describe("health insights", () => {
 		});
 		expect(notes).toEqual([]);
 	});
+});
+
+test("recap excludes today and days before the medicine started", () => {
+	const recap = doseRecap(
+		[
+			{
+				id: "m",
+				type: "medicine",
+				name: "M",
+				dose: "",
+				form: "tablet",
+				purpose: "",
+				withFood: "any",
+				photo: null,
+				times: [480],
+				stock: null,
+				active: true,
+				startedOn: "2026-01-01",
+				note: "",
+			},
+		],
+		[],
+		new Date(2026, 0, 3),
+	);
+	expect(recap.missed.map((item) => item.day)).toEqual(["2026-01-02", "2026-01-01"]);
+	expect(recap.total).toBe(2);
 });

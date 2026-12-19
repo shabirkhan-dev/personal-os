@@ -9,7 +9,11 @@ export type ReviewInput = {
 	days: readonly string[];
 	prayers: readonly { day: string; status: "prayed" | "late" | "missed" }[];
 	sessions: readonly { startedAt: string; durationMin: number }[];
-	spending: readonly { kind: "spend" | "income"; amount: number; at: string }[];
+	spending: readonly {
+		kind: "spend" | "income" | "transfer" | "refund";
+		amount: number;
+		at: string;
+	}[];
 	/** The month's budget, all lines together; 0 when there's none. */
 	monthBudget: number;
 	meals: readonly { day: string; planned: boolean }[];
@@ -93,8 +97,8 @@ export function buildReview(input: ReviewInput): Review {
 	}
 
 	const spent = input.spending
-		.filter((entry) => entry.kind === "spend" && inWeek(entry.at))
-		.reduce((sum, entry) => sum + entry.amount, 0);
+		.filter((entry) => (entry.kind === "spend" || entry.kind === "refund") && inWeek(entry.at))
+		.reduce((sum, entry) => sum + (entry.kind === "refund" ? -entry.amount : entry.amount), 0);
 	if (spent > 0 || input.monthBudget > 0) {
 		const weekBudget = (input.monthBudget * 7) / 30;
 		const over = weekBudget > 0 && spent > weekBudget;

@@ -399,3 +399,13 @@ export async function migrateOldFinance(): Promise<number> {
 	await deleteJson("finance");
 	return entries.length;
 }
+
+let ledgerWrites: Promise<void> = Promise.resolve();
+export function postAdjustment(make: (entries: Entry[]) => Entry) {
+	const run = ledgerWrites.then(async () => {
+		const entries = await listItems(financeEntries);
+		await saveItem(financeEntries, make(entries));
+	});
+	ledgerWrites = run.catch(() => undefined);
+	return run;
+}

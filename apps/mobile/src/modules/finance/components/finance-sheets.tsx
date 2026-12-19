@@ -1,3 +1,5 @@
+import { refundable, refund } from "@personal-os/domain/finance";
+import { postAdjustment } from "../data/finance-actions";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FilterChip } from "@/components/module-ui";
@@ -546,40 +548,52 @@ export function SavingsSheet({
 /** Change or delete one history entry. */
 export function EntrySheet({
 	entry,
+	entries,
 	onClose,
 	onSave,
 	onDelete,
 }: {
 	entry: Entry | null;
+	entries: readonly Entry[];
 	onClose: () => void;
 	onSave: (entry: Entry) => void;
 	onDelete: (entry: Entry) => void;
 }) {
+	const [credit, setCredit] = useState("");
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
 	const [title, setTitle] = useState("");
 	const [amount, setAmount] = useState("");
 	const [category, setCategory] = useState<Category>("other");
 	useEffect(() => {
 		if (!entry) return;
+		setCredit("");
+		setError("");
 		setTitle(entry.title);
 		setAmount(String(entry.amount));
 		setCategory(entry.category);
 	}, [entry]);
 	if (!entry) return null;
+	const remaining = refundable(entry, entries);
+	const linked = entries.some((other) => other.refundOf === entry.id);
+	const special = entry.kind === "refund" || entry.kind === "transfer";
 	return (
 		<Sheet
 			visible
-			title={entry.kind === "income" ? "Income" : "Spending"}
+			title={special ? entry.title : entry.kind === "income" ? "Income" : "Spending"}
 			onClose={onClose}
 			footer={
 				<View style={styles.row}>
 					<PillButton
 						label="Delete"
+						disabled={linked || busy}
 						variant="secondary"
 						style={styles.flex}
 						onPress={() => onDelete(entry)}
 					/>
 					<PillButton
 						label="Save"
+						disabled={linked || special || busy}
 						style={styles.flex}
 						onPress={() =>
 							onSave({
@@ -594,21 +608,63 @@ export function EntrySheet({
 			}
 		>
 			<View style={styles.body}>
-				<TextField label="What" value={title} onChangeText={setTitle} />
-				<TextField
-					label="Amount"
-					value={amount}
-					onChangeText={setAmount}
-					keyboardType="decimal-pad"
-					suffix="Rs"
-				/>
-				{entry.kind === "spend" ? (
-					<Chips
-						options={CATEGORIES}
-						labels={CATEGORY_SHORT}
-						value={category}
-						onChange={setCategory}
-					/>
+				{linked ? (
+					<PoText variant="meta13">
+						Remove linked refunds before changing or deleting the purchase.
+					</PoText>
+				) : null}
+				{special || linked ? (
+					<PoText variant="row15">
+						{entry.title} · {entry.amount}
+					</PoText>
+				) : (
+					<>
+						<TextField label="What" value={title} onChangeText={setTitle} />
+						<TextField
+							label="Amount"
+							value={amount}
+							onChangeText={setAmount}
+							keyboardType="decimal-pad"
+							suffix="Rs"
+						/>
+						{entry.kind === "spend" ? (
+							<Chips
+								options={CATEGORIES}
+								labels={CATEGORY_SHORT}
+								value={category}
+								onChange={setCategory}
+							/>
+						) : null}
+					</>
+				)}
+				{remaining > 0 ? (
+					<>
+						<TextField
+							label={`Refund up to ${remaining}`}
+							value={credit}
+							onChangeText={setCredit}
+							keyboardType="decimal-pad"
+						/>
+						<PillButton
+							label="Record refund"
+							variant="secondary"
+							disabled={busy || !credit}
+							onPress={() => {
+								setBusy(true);
+								void postAdjustment((rows) => refund(entry.id, rows, Number(credit)))
+									.then(onClose)
+									.catch(() =>
+										setError("Could not record this refund. Check the amount and try again."),
+									)
+									.finally(() => setBusy(false));
+							}}
+						/>
+						{error ? (
+							<PoText variant="meta13" tone="textDanger">
+								{error}
+							</PoText>
+						) : null}
+					</>
 				) : null}
 			</View>
 		</Sheet>

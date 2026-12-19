@@ -8,8 +8,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Implemented · review pending |
 | 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Implemented · review pending |
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Implemented · review pending |
-| 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Next |
-| 06 | Wishlist | Compare affordability against committed expenses and savings goals | Queued |
+| 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Implemented · review pending |
+| 06 | Wishlist | Compare affordability against committed expenses and savings goals | Next |
 | 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Queued |
 | 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Queued |
 | 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Queued |
@@ -86,8 +86,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Times follow the device unless a zone is chosen. The first occurrence wins during fall-back and missing spring-forward times advance through the gap. Calendar and the assistant share the same rules. The agenda warns about overlaps including travel. Change the start time or skip a date to resolve a conflict. Daily Life reserves the same travel time.
 - Verified 448 mobile and domain tests and 25 AI tests. Workspace type checks, architecture and lint passed with warnings. New tests cover DST, date-line changes, month ends, exceptions, invalid dates and travel. Check device zone changes and the event editor on Android. Overnight splits and moving a single instance independently are outside this version. Next is Reminders.
 
-## Reminders · pos-91
+## Reminders · [pos-91](https://github.com/shabirkhan-dev/personal-os/pull/141)
 
 - Compare intended reminders with actual pending requests. Replace changed requests by identifier, restore missing requests and remove obsolete ones while leaving other groups intact. Expired one-offs are not replayed.
 - Durable local receipts retain the last 128 acknowledged notification actions. A failed handler can retry. The receipt and the original action use separate writes, so a crash between them can still permit a replay. Snoozes keep the original delivery day. Completed or removed doses clear stale snoozes. Unexpired late-night follow-ups survive midnight.
 - Verified 452 tests, workspace types, lint and architecture including SQLite reopening and concurrent responses. Device queue includes notification delivery after reboot, background actions, permission changes, exact alarms and iOS pending-request limits. Next is Finance.
+
+## Finance · pos-92
+
+- Finance History reconciles a known balance into cash, bank and mobile wallet. Transfers move money between these accounts without changing income, spending or total balance. Ordinary purchases support linked partial refunds up to the remaining amount. Remove refunds before editing the purchase. Bill payments, purification and Wishlist savings retain their own reversal flows.
+- Cash forecast reserves unpaid bills for 30 days and arrears from this month and last. It excludes future earnings and unrecorded costs. A new total balance resets the split. Reconciliation sets a new opening balance and date.
+- Verified 455 mobile and domain tests, 25 AI tests, workspace type checks, lint and architecture. Test currency input and sync on device. Deploy updated clients and assistant together before sharing new entry kinds with older versions, which may treat unfamiliar kinds as spending. Next is Wishlist.

@@ -1,3 +1,4 @@
+import { AccountsCard } from "./accounts-card";
 import { duplicatePayments, paymentKey } from "../lib/payment-history";
 import { billMonthOf } from "../lib/finance-math";
 import { useState } from "react";
@@ -21,7 +22,7 @@ const failed = (error: unknown) => console.error("[finance] could not change an 
 /** Finance · History: every entry by day, with the day's money in minus money out. */
 export function HistoryScreen() {
 	const { colors } = usePoTheme();
-	const { data, now } = useFinanceToday();
+	const { data, now, balance } = useFinanceToday();
 	const [offset, setOffset] = useState(0);
 	const [open, setOpen] = useState<Entry | null>(null);
 	const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
@@ -55,6 +56,7 @@ export function HistoryScreen() {
 					</>
 				) : null}
 			</ScreenTitle>
+			<AccountsCard data={data} balance={balance} now={now} />
 			<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
 				{(["All", "Bills", "Duplicates"] as const).map((name) => (
 					<FilterChip
@@ -130,6 +132,7 @@ export function HistoryScreen() {
 			))}
 			<EntrySheet
 				entry={open}
+				entries={data.entries}
 				onClose={() => setOpen(null)}
 				onSave={(entry) => {
 					void updateEntry(entry)

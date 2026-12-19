@@ -52,7 +52,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 			.then((store) => {
 				if (cancelled) return;
 				unbridge = bridgeStoreToQueries(store, queryClient);
-				setEngine(createSyncEngine({ store, transport: apiTransport(() => tokenRef.current) }));
 			})
 			.catch((error: unknown) => console.error("[sync] could not open the local database", error));
 		return () => {
@@ -77,18 +76,30 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
 	// The signed-in account claims the local records before anything is pushed.
 	useEffect(() => {
-		if (!engine || !userId) return;
+		setEngine(null);
+		setClaimedBy(null);
+		setState(idle);
+		if (!userId) return;
 		let cancelled = false;
 		getRecordStore()
-			.then((store) => claimStore(store, userId))
-			.then(() => {
-				if (!cancelled) setClaimedBy(userId);
+			.then(async (store) => {
+				if (cancelled) return;
+				await claimStore(store, userId);
+				if (cancelled) return;
+				setEngine(
+					createSyncEngine({
+						store,
+						active: () => !cancelled,
+						transport: apiTransport(() => (cancelled ? null : tokenRef.current)),
+					}),
+				);
+				setClaimedBy(userId);
 			})
 			.catch((error: unknown) => console.error("[sync] could not prepare local records", error));
 		return () => {
 			cancelled = true;
 		};
-	}, [engine, userId]);
+	}, [userId]);
 
 	useEffect(() => {
 		if (!ready) return;
@@ -105,10 +116,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		if (!ready) return;
+		let disposed = false;
 		let pending: ReturnType<typeof setTimeout> | null = null;
 		let unsubscribe: (() => void) | undefined;
 		getRecordStore()
 			.then((store) => {
+				if (disposed) return;
 				unsubscribe = store.subscribe(() => {
 					if (pending) clearTimeout(pending);
 					pending = setTimeout(syncQuietly, PUSH_DELAY_MS);
@@ -116,12 +129,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 			})
 			.catch((error: unknown) => console.error("[sync] could not watch local changes", error));
 		return () => {
+			disposed = true;
 			if (pending) clearTimeout(pending);
 			unsubscribe?.();
 		};
 	}, [ready, syncQuietly]);
 
-	const value = useMemo(() => ({ ...state, syncNow }), [state, syncNow]);
+	const value = useMemo(() => ({ ...(ready ? state : idle), syncNow }), [ready, state, syncNow]);
 	return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }
 

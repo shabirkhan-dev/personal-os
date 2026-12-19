@@ -132,7 +132,7 @@ function billStart(bill: Bill): string | null {
 
 /**
  * Bills not paid yet, soonest first. Last month's occurrence stays, overdue, until it is paid (a
- * bill due 28 Oct still shows on 1 Nov); otherwise this month's if unpaid, else next month's.
+ * bill due 28 Oct still shows on 1 Nov); otherwise this month's if unpaid, else the next unpaid month.
  */
 export function upcomingBills(bills: readonly Bill[], now: Date): DueBill[] {
 	const today = startOfDay(now);
@@ -148,7 +148,9 @@ export function upcomingBills(bills: readonly Bill[], now: Date): DueBill[] {
 			}
 			const due = dueIn(bill, year, month);
 			if (!bill.paid.includes(thisMonth)) return { bill, due, overdue: due < today };
-			return { bill, due: dueIn(bill, year, month + 1), overdue: false };
+			let offset = 1;
+			while (bill.paid.includes(monthKey(new Date(year, month + offset, 1)))) offset++;
+			return { bill, due: dueIn(bill, year, month + offset), overdue: false };
 		})
 		.sort((a, b) => a.due.getTime() - b.due.getTime());
 }

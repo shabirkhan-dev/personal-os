@@ -1,3 +1,4 @@
+import { payBillOps } from "@personal-os/domain/finance";
 import { describe, expect, it } from "bun:test";
 import { groceryMatches } from "@/modules/food/lib/grocery-match";
 import {
@@ -406,4 +407,14 @@ describe("parsing", () => {
 		).toMatchObject({ dueDay: 31, paid: ["2026-10"] });
 		expect(parseSource({ id: "s", name: "" })).toBeNull();
 	});
+});
+
+it("skips prepaid months across a year boundary and deduplicates retries", () => {
+	const dec = new Date(2026, 11, 1);
+	const rent = bill({ paid: ["2026-12"] });
+	const jan = new Date(2027, 0, 18);
+	const paid = payBillOps(rent, jan, dec);
+	expect(payBillOps(rent, jan, dec).entry.id).toBe(paid.entry.id);
+	expect(() => payBillOps(paid.bill, jan, dec)).toThrow("already paid");
+	expect(upcomingBills([paid.bill], dec)[0]?.due).toEqual(new Date(2027, 1, 18));
 });

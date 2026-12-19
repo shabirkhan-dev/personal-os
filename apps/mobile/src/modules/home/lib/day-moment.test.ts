@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { momentAt, momentSteps } from "./day-moment";
+import { momentAt, momentSteps, priorities } from "./day-moment";
 
 const at = (hours: number, minutes = 0) => hours * 60 + minutes;
 const ordinary = (hours: number, minutes = 0) => momentAt(at(hours, minutes), at(6), at(23));
@@ -41,4 +41,12 @@ describe("home follows the day", () => {
 			"money-pm",
 		]);
 	});
+});
+
+test("due items lead the three actions without repeating or adding disabled modules", () => {
+	const lines = { health: "1 dose to take now", career: "2 follow-ups due" };
+	expect(
+		priorities("day", ["faith", "health", "food", "career"], lines).map((step) => step.module),
+	).toEqual(["health", "career", "faith"]);
+	expect(priorities("night", ["food"], lines)).toEqual([]);
 });

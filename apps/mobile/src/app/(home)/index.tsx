@@ -14,7 +14,7 @@ import { financeHome, useFinanceStatus } from "@/modules/finance";
 import { AskBar } from "@/modules/home/components/ask-bar";
 import { MomentCard } from "@/modules/home/components/moment-card";
 import { SetupChecklist } from "@/modules/home/components/setup-checklist";
-import { MOMENT_ASKS, momentAt, momentSteps } from "@/modules/home/lib/day-moment";
+import { MOMENT_ASKS, momentAt, priorities } from "@/modules/home/lib/day-moment";
 import { QuickLinks } from "@/components/module-ui";
 import { FloatingTabBar } from "@/modules/home/components/floating-tab-bar";
 import { HeaderBar, HomeHeader } from "@/modules/home/components/home-header";
@@ -389,8 +389,8 @@ function OverviewBody({
 		<MomentCard
 			key="moment"
 			moment={moment}
-			steps={momentSteps(moment, modules)}
-			status={status}
+			steps={priorities(moment, modules, status)}
+			status={amountsHidden ? { ...status, finance: "Amounts hidden" } : status}
 			onOpen={onOpen}
 		/>
 	);

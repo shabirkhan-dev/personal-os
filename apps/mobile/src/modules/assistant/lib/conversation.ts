@@ -129,3 +129,17 @@ export function waitingApprovals(conversation: Conversation) {
 		),
 	);
 }
+
+/** Only the current turn can accept decisions. Older completed changes can still be undone. */
+export function reviewActions(conversation: Conversation) {
+	const latest = conversation.messages.slice(-2);
+	const approvals = waitingApprovals({ ...conversation, messages: latest });
+	const changes = conversation.messages
+		.flatMap((message) =>
+			message.cards.filter(
+				(card): card is Extract<Card, { kind: "change" }> => card.kind === "change" && !card.undone,
+			),
+		)
+		.reverse();
+	return [...approvals, ...changes];
+}

@@ -321,6 +321,7 @@ export function AnswerCardView({ card, actions }: { card: AnswerCard; actions: C
 					{card.undone ? null : (
 						<Pressable
 							accessibilityRole="button"
+							disabled={actions.busy}
 							accessibilityLabel={`Undo: ${card.title}`}
 							hitSlop={8}
 							onPress={() => {

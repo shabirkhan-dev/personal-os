@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import type { AssistantEvent } from "@personal-os/domain/assistant";
-import { applyEvent, emptyConversation, startTurn, waitingApprovals } from "./conversation";
+import {
+	applyEvent,
+	emptyConversation,
+	startTurn,
+	reviewActions,
+	waitingApprovals,
+} from "./conversation";
 
 const play = (events: AssistantEvent[]) =>
 	events.reduce(applyEvent, startTurn(emptyConversation, "I applied to Tessera"));
@@ -54,4 +60,30 @@ describe("assistant conversation", () => {
 		});
 		expect(next.title).toBe("First");
 	});
+});
+
+it("the action review keeps undoable changes without reviving old approvals", () => {
+	const conversation = play([
+		{
+			type: "card",
+			card: { kind: "change", callId: "1", title: "Saved", detail: "", undone: false },
+		},
+		{
+			type: "card",
+			card: {
+				kind: "approval",
+				callId: "2",
+				title: "Pay",
+				detail: "",
+				state: "waiting",
+				effect: "write",
+			},
+		},
+		{
+			type: "card",
+			card: { kind: "change", callId: "3", title: "Removed", detail: "", undone: true },
+		},
+	]);
+	expect(reviewActions(conversation).map((item) => item.callId)).toEqual(["2", "1"]);
+	expect(reviewActions(startTurn(conversation, "next")).map((item) => item.callId)).toEqual(["1"]);
 });

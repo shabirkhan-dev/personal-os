@@ -13,8 +13,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Implemented · review pending |
 | 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Implemented · review pending |
 | 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Implemented · review pending |
-| 10 | Care | Adjust routines for product availability and reported reactions | Next |
-| 11 | Faith | Respect individual practice, travel and local time changes | Queued |
+| 10 | Care | Adjust routines for product availability and reported reactions | Implemented · review pending |
+| 11 | Faith | Respect individual practice, travel and local time changes | Next |
 | 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Queued |
 | 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Queued |
 | 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Queued |
@@ -116,8 +116,13 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Offer same-pattern equipment substitutions or a lighter option with fewer sets and longer rest when readiness is low. Adjustments are for this workout only and remove progression credit for the changed exercise.
 - 464 tests passed with lint, architecture and type checks. On device verify interrupted countdowns, rest notifications, final review and Android process death. The existing local document store delays writes by 250 ms. A forced exit inside that interval could lose the last input. Health follows.
 
-## Health · pos-96
+## Health · [pos-96](https://github.com/shabirkhan-dev/personal-os/pull/146)
 
 - Records now has a searchable Timeline. Filter medication logs, symptoms, sleep, visits, readings, lab results and documents for 7, 30, 90 days or all history through today.
 - Each item retains its source. Separate sleep observations stay separate. Dose rows show scheduled time and actual logging time. The timeline makes no diagnosis or causal inference.
 - 466 tests passed with workspace types, lint and architecture. Check imported data, private mode and long histories on device. Next is Care.
+
+## Care · pos-97
+
+- Mark products unavailable or record a reaction. Held steps remain editable and are left out of active routines and assistant logging. Restocking preserves the reaction until explicitly cleared.
+- 468 mobile and domain tests and 25 AI tests passed. Check shelf changes and linked steps on device. Faith follows.

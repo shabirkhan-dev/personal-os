@@ -1,3 +1,4 @@
+import type { Activity } from "./activity";
 import { addDays, dayKey } from "@/lib/day";
 import { clockOf, type DayEntry } from "@/modules/home/lib/module-day";
 import type { ModuleId } from "@/modules/onboarding/lib/options";
@@ -307,22 +308,29 @@ export function freeGaps(
 	min = 90,
 ): { from: number; to: number }[] {
 	const sorted = [...blocks]
-		.filter((item) => item.module !== "daily-life")
+		.filter((item) => item.id !== "daily-sleep")
 		.sort((a, b) => a.minutes - b.minutes);
 	const gaps: { from: number; to: number }[] = [];
+	const end =
+		settings.bedAt <= settings.wakeAt ? 1440 : Math.max(settings.wakeAt, settings.bedAt - 60);
 	let cursor = settings.wakeAt;
 	for (const item of sorted) {
+		if (item.minutes >= end) break;
 		if (item.minutes - cursor >= min) gaps.push({ from: cursor, to: item.minutes });
-		cursor = Math.max(cursor, item.minutes + item.length);
+		cursor = Math.max(cursor, item.minutes + (item.length || 15));
 	}
-	if (settings.bedAt - 60 - cursor >= min) gaps.push({ from: cursor, to: settings.bedAt - 60 });
+	if (end - cursor >= min) gaps.push({ from: cursor, to: end });
 	return gaps;
 }
 
-export type AgendaItem = Block & { done: boolean };
+export type AgendaItem = Block & { done: boolean; activity?: Activity; sourceDone?: boolean };
 
 /** The plan's blocks with whatever the modules say is done. */
-export function withDone(blocks: readonly Block[], sources: Sources): AgendaItem[] {
+export function withDone(
+	blocks: readonly Block[],
+	sources: Sources,
+	activities: readonly Activity[] = [],
+): AgendaItem[] {
 	const done = new Set(
 		[
 			...(sources.faith?.entries ?? []),
@@ -334,7 +342,17 @@ export function withDone(blocks: readonly Block[], sources: Sources): AgendaItem
 			.filter((entry) => entry.done)
 			.map((entry) => entry.id),
 	);
-	return blocks.map((item) => ({ ...item, done: done.has(item.id) }));
+	const byId = new Map(activities.map((row) => [row.id, row]));
+	return blocks.map((item) => {
+		const sourceDone = done.has(item.id);
+		const activity = byId.get(item.id);
+		return {
+			...item,
+			...(activity && !sourceDone ? { activity } : {}),
+			sourceDone,
+			done: sourceDone || activity?.state === "completed",
+		};
+	});
 }
 
 export type RightNow = { item: AgendaItem; state: "now" | "next"; next: AgendaItem | null };
@@ -346,16 +364,18 @@ export function rightNow(
 	later: readonly string[],
 ): RightNow | null {
 	const open = items.filter(
-		(item) => !item.done && !later.includes(item.id) && item.module !== "daily-life",
+		(item) =>
+			!item.done &&
+			!later.includes(item.id) &&
+			item.id !== "daily-sleep" &&
+			item.activity?.state !== "skipped",
 	);
-	const current = open.find(
-		(item) => item.minutes <= minutes && minutes < item.minutes + Math.max(item.length, 15),
-	);
+	const current =
+		open.find((item) => item.activity?.state === "running") ??
+		open.find((item) => item.minutes <= minutes && minutes < item.minutes + (item.length || 15));
 	const item = current ?? open.find((other) => other.minutes > minutes);
 	if (!item) return null;
-	const next =
-		items.find((other) => other.minutes > item.minutes && other.id !== item.id && !other.done) ??
-		null;
+	const next = open.find((other) => other.minutes >= minutes && other.id !== item.id) ?? null;
 	return { item, state: current ? "now" : "next", next };
 }
 

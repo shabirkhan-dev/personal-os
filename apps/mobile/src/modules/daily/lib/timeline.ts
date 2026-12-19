@@ -1,4 +1,9 @@
-import { type CalendarItem, itemsOn, type ItemLink } from "@/modules/calendar/lib/calendar-model";
+import {
+	type CalendarEvent,
+	type CalendarItem,
+	itemsOn,
+	type ItemLink,
+} from "@/modules/calendar/lib/calendar-model";
 import type { AgendaItem } from "./daily-math";
 import type { PlanModule } from "./daily-model";
 
@@ -18,13 +23,20 @@ export function todayTimeline(
 	agenda: readonly AgendaItem[],
 	calendar: readonly CalendarItem[],
 	today: string,
+	events: readonly CalendarEvent[] = [],
 ): TimelineItem[] {
+	const durations = new Map(
+		events.map((event) => [
+			event.id,
+			event.start !== null && event.end !== null ? event.end - event.start : 0,
+		]),
+	);
 	const extra: TimelineItem[] = itemsOn(calendar, today)
 		.filter((item) => item.source === "finance" || item.source === "personal")
 		.map((item) => ({
 			id: `calendar-${item.id}`,
 			minutes: item.minutes ?? 0,
-			length: 0,
+			length: item.link.kind === "event" ? (durations.get(item.link.id) ?? 0) : 0,
 			title: item.title,
 			detail: item.detail,
 			module: (item.source === "finance" ? "finance" : "daily-life") satisfies PlanModule,
@@ -50,6 +62,10 @@ export function splitAtNow(
 	minuteNow: number,
 ): { earlier: TimelineItem[]; ahead: TimelineItem[] } {
 	const over = (item: TimelineItem) =>
-		item.allDay ? item.done : item.done || item.minutes + Math.max(item.length, 15) <= minuteNow;
+		item.done ||
+		item.activity?.state === "skipped" ||
+		(!item.allDay &&
+			item.activity?.state !== "running" &&
+			item.minutes + (item.length || 15) <= minuteNow);
 	return { earlier: items.filter(over), ahead: items.filter((item) => !over(item)) };
 }

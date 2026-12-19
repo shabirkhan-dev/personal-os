@@ -1,3 +1,6 @@
+import { ActivitySheet, later } from "./activity-sheet";
+import { fixedTime } from "../lib/activity";
+import { type AgendaItem, rightNow as findNow } from "../lib/daily-math";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -7,7 +10,7 @@ import { useCalendar } from "@/modules/calendar/hooks/use-calendar";
 import { useFinanceSummary } from "@/modules/finance";
 import { clockOf, minutesOf } from "@/modules/home/lib/module-day";
 import type { ModuleId } from "@/modules/onboarding/lib/options";
-import { pushLater, recordResult } from "../data/daily-actions";
+import { recordResult } from "../data/daily-actions";
 import { useDailyToday } from "../hooks/use-daily";
 import type { PlanModule } from "../lib/daily-model";
 import { splitAtNow, type TimelineItem, todayTimeline } from "../lib/timeline";
@@ -40,29 +43,19 @@ const EARLIER_SHOWN = 2;
  * routine is on) and one Today timeline across every module, bills and personal events. It also
  * keeps today's result for the streak and the day's alarms scheduled.
  */
-export function DailyOverview({ onOpen, onNotice, amountsHidden = false }: DailyOverviewProps) {
-	const {
-		data,
-		sources,
-		now,
-		today,
-		log,
-		agenda,
-		current: rightNow,
-		kept,
-		total,
-		streak,
-	} = useDailyToday();
+export function DailyOverview({ onOpen, amountsHidden = false }: DailyOverviewProps) {
+	const { data, sources, now, today, log, agenda, saved, kept, total, streak } = useDailyToday();
 	const { settings } = data;
 	const calendar = useCalendar(today, today);
 	const finance = useFinanceSummary();
+	const [selected, setSelected] = useState<{ id: string; day: string } | null>(null);
+	const activity = selected?.day === today ? agenda.find((item) => item.id === selected.id) : null;
+	const select = (item: AgendaItem) => {
+		if (item.id === "daily-sleep") dailyRoutes.sleep();
+		else setSelected({ id: item.id, day: today });
+	};
 	const [showEarlier, setShowEarlier] = useState(false);
 	const routine = sources.modules.includes("daily-life");
-	const failed = (error: unknown) => {
-		console.error("[daily] could not save", error);
-		onNotice("Couldn't save on this phone. Try again.");
-	};
-
 	// Keep today's result, so tomorrow's streak knows how today went.
 	useEffect(() => {
 		if (data.loading || !settings.setUp) return;
@@ -100,11 +93,16 @@ export function DailyOverview({ onOpen, onNotice, amountsHidden = false }: Daily
 	];
 
 	const minuteNow = minutesOf(now);
-	const timeline = todayTimeline(agenda, calendar.items, today);
+	const timeline = todayTimeline(agenda, calendar.items, today, calendar.events);
+	const rightNow = findNow(
+		timeline.filter((item) => !item.allDay),
+		minuteNow,
+		saved ? [] : (log?.later ?? []),
+	);
+	const calendarNow = timeline.find((item) => item.id === rightNow?.item.id)?.link;
 	const { earlier, ahead } = splitAtNow(timeline, minuteNow);
 	const folded = showEarlier ? 0 : Math.max(0, earlier.length - EARLIER_SHOWN);
-	const openRow = (item: TimelineItem) =>
-		item.link ? router.push("/calendar") : open(item.module);
+	const openRow = (item: TimelineItem) => (item.link ? router.push("/calendar") : select(item));
 	const row = (item: TimelineItem, past: boolean) => (
 		<AgendaRow
 			key={item.id}
@@ -135,8 +133,22 @@ export function DailyOverview({ onOpen, onNotice, amountsHidden = false }: Daily
 				<UpNextCard
 					now={rightNow}
 					detail={detail}
-					onStart={() => open(rightNow.item.module)}
-					onLater={() => void pushLater(today, rightNow.item.id).catch(failed)}
+					onStart={() => (calendarNow ? router.push("/calendar") : select(rightNow.item))}
+					onLater={
+						calendarNow || fixedTime(rightNow.item) || rightNow.item.activity?.state === "running"
+							? null
+							: () => later(rightNow.item.id)
+					}
+				/>
+			) : null}
+			{activity ? (
+				<ActivitySheet
+					key={activity.id}
+					day={today}
+					item={activity}
+					now={now}
+					open={() => open(activity.module)}
+					close={() => setSelected(null)}
 				/>
 			) : null}
 			<StatTiles tiles={tiles} />

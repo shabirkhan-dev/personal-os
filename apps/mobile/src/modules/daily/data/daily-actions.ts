@@ -1,3 +1,4 @@
+import { transition, type ActivityState } from "../lib/activity";
 import { listItems, removeItem, saveItem } from "@/lib/db/collection";
 import { dayKey } from "@/lib/day";
 import {
@@ -51,10 +52,17 @@ export function toggleWindDown(day: string, id: WindDownId): Promise<void> {
 	return updateLog(day, (current) => ({ ...current, windDown: toggled(current.windDown, id) }));
 }
 
-export function pushLater(day: string, blockId: string): Promise<void> {
+export function changeActivity(
+	day: string,
+	id: string,
+	state: ActivityState | "reset",
+	reason = "",
+) {
+	const at = Date.now();
 	return updateLog(day, (current) => ({
 		...current,
-		later: [...new Set([...current.later, blockId])],
+		later: current.later.filter((key) => key !== id),
+		activities: transition(current.activities ?? [], id, state, at, reason),
 	}));
 }
 
@@ -76,7 +84,7 @@ export function recordResult(
 
 export function closeDay(
 	day: string,
-	input: { energy: number | null; good: string; kept: number; total: number },
+	input: { energy: number | null; good: string; carry: Block[]; kept: number; total: number },
 	now = new Date(),
 ): Promise<void> {
 	return updateLog(day, (current) => ({

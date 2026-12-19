@@ -1,3 +1,4 @@
+import { parseActivity, type Activity } from "./activity";
 import { asArray, asBoolean, asNumber, asString, isRecord, oneOf } from "@/lib/storage/parse";
 
 /**
@@ -67,6 +68,8 @@ export type DayLog = {
 	good: string;
 	/** Plan blocks pushed with Later. */
 	later: string[];
+	activities?: Activity[];
+	carry?: Block[];
 	briefAt: string | null;
 	closedAt: string | null;
 	/** The minimum day as it stood when last seen, so past days keep their result. */
@@ -77,7 +80,13 @@ export type DayLog = {
 /** A night's sleep; the id is the day it ended (the morning). */
 export type SleepLog = { id: string; bedAt: string; wakeAt: string };
 
+export const PRIORITIES = ["Essential", "Important", "Optional"] as const;
 export type Block = {
+	fixed?: boolean;
+	priority?: (typeof PRIORITIES)[number];
+	minimumLength?: number;
+	deadline?: number;
+
 	id: string;
 	minutes: number;
 	length: number;
@@ -181,6 +190,8 @@ export function emptyLog(day: string): DayLog {
 		energy: null,
 		good: "",
 		later: [],
+		activities: [],
+		carry: [],
 		briefAt: null,
 		closedAt: null,
 		kept: 0,
@@ -200,6 +211,10 @@ export function parseLog(raw: unknown): DayLog | null {
 		windDown: some(raw.windDown, WIND_DOWN),
 		energy: energy >= 1 && energy <= 5 ? Math.round(energy) : null,
 		good: asString(raw.good, "").slice(0, 200),
+		carry: asArray(raw.carry, parseBlock).filter(
+			(item) => item.module === "daily-life" && item.id !== "daily-sleep",
+		),
+		activities: asArray(raw.activities, parseActivity),
 		later: asArray(raw.later, (item) => (typeof item === "string" ? item : null)),
 		briefAt: asIso(raw.briefAt),
 		closedAt: asIso(raw.closedAt),
@@ -226,6 +241,12 @@ function parseBlock(raw: unknown): Block | null {
 	return {
 		id,
 		minutes: minute(raw.minutes, 9 * 60),
+		fixed: asBoolean(raw.fixed, false),
+		priority: oneOf(raw.priority, PRIORITIES, "Important"),
+		...(typeof raw.minimumLength === "number"
+			? { minimumLength: Math.max(1, Math.min(600, Math.round(raw.minimumLength))) }
+			: {}),
+		...(typeof raw.deadline === "number" ? { deadline: minute(raw.deadline, 1439) } : {}),
 		length: Math.min(600, Math.max(0, Math.round(asNumber(raw.length, 30)))),
 		title: title.slice(0, 80),
 		detail: asString(raw.detail, "").slice(0, 80),

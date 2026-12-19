@@ -1,4 +1,12 @@
-import { router } from "expo-router";
+import { typicalMinutes } from "../lib/reflection";
+import { refreshDraft } from "../lib/replan";
+import { useCalendar } from "@/modules/calendar/hooks/use-calendar";
+import { minutesOf } from "@/modules/home/lib/module-day";
+import { todayTimeline } from "../lib/timeline";
+import { fixedTime, protectedTime } from "../lib/activity";
+import { collisions, propose, reconcilePlan, type Adjustment } from "../lib/replan";
+import { PRIORITIES } from "../lib/daily-model";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FilterChip, Footer, ScreenTitle } from "@/components/module-ui";
@@ -10,7 +18,7 @@ import { newId } from "@/lib/day";
 import { haptics } from "@/lib/haptics";
 import { clockOf } from "@/modules/home/lib/module-day";
 import { usePoTheme } from "@/theme";
-import { removePlan, savePlan } from "../data/daily-actions";
+import { savePlan } from "../data/daily-actions";
 import { useDailyToday } from "../hooks/use-daily";
 import { draftPlan, freeGaps, hoursLabel, MODULE_LABELS, withDone } from "../lib/daily-math";
 import { type Block, PLAN_MODULES, type PlanModule } from "../lib/daily-model";
@@ -19,14 +27,60 @@ import { dailyAiMessage, useDailyAi } from "../services/daily-ai";
 import { AgendaRow, Card } from "./daily-cards";
 import { DailyScreen } from "./daily-screen";
 
-type Draft = { id: string | null; title: string; time: string; length: string; module: PlanModule };
+type Draft = {
+	priority: (typeof PRIORITIES)[number];
+	fixed: boolean;
+	minimum: string;
+	deadline: string;
+	id: string | null;
+	title: string;
+	time: string;
+	length: string;
+	module: PlanModule;
+};
 
 /** Plan the day: drafted from the modules, every block editable, the free time called out. */
 export function PlanScreen() {
+	const daily = useDailyToday();
+	const calendar = useCalendar(daily.today, daily.today);
+	const { later } = useLocalSearchParams<{ later?: string }>();
+	if (daily.data.loading || calendar.loading || daily.data.error)
+		return (
+			<DailyScreen>
+				<PoText variant="body15">
+					{daily.data.error ? "Couldn’t load your plan. Reopen to retry." : "Loading your day…"}
+				</PoText>
+			</DailyScreen>
+		);
+	return <PlanEditor key={daily.today} daily={daily} calendar={calendar} later={later} />;
+}
+
+function PlanEditor({
+	daily,
+	calendar,
+	later,
+}: {
+	daily: ReturnType<typeof useDailyToday>;
+	calendar: ReturnType<typeof useCalendar>;
+	later: string | undefined;
+}) {
 	const { colors } = usePoTheme();
-	const { data, sources, now, today, saved } = useDailyToday();
-	const [blocks, setBlocks] = useState<Block[]>(
-		() => saved?.blocks ?? draftPlan(sources, data.settings),
+	const { data, sources, now, today, saved, log } = daily;
+	const [original] = useState(saved?.createdAt);
+	const stale = original !== saved?.createdAt;
+	const [edited, setEdited] = useState<Block[] | null>(null);
+	const blocks = edited ?? daily.blocks;
+	const [previous, setPrevious] = useState<Block[] | null>(null);
+	const setBlocks = (change: Block[] | ((value: Block[]) => Block[])) => {
+		setPrevious(blocks);
+		setEdited(typeof change === "function" ? change(blocks) : change);
+	};
+	const [mode, setMode] = useState<Adjustment>("Catch up");
+	const [target, setTarget] = useState(later);
+	const [preview, setPreview] = useState(Boolean(later));
+	const [saving, setSaving] = useState(false);
+	const appointments = todayTimeline([], calendar.items, today, calendar.events).filter(
+		(row) => !row.allDay && !row.done,
 	);
 	const [draft, setDraft] = useState<Draft | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -34,19 +88,46 @@ export function PlanScreen() {
 	const [wishes, setWishes] = useState("");
 	const [thinking, setThinking] = useState(false);
 	const ai = useDailyAi();
-	const items = withDone(blocks, sources);
-	const gaps = freeGaps(blocks, data.settings);
+	const items = withDone(blocks, sources, log?.activities);
+	const suggestion = propose(
+		blocks,
+		items,
+		appointments,
+		data.settings,
+		minutesOf(now),
+		mode,
+		target,
+	);
+	const conflicts = collisions(
+		items.filter((item) => !item.done && item.activity?.state !== "skipped"),
+		appointments,
+	);
+	const typical = draft?.id ? typicalMinutes(data.logs, draft.id, today) : null;
+	const selected = items.find((item) => item.id === draft?.id);
+	const gaps = freeGaps(
+		[...items.filter((item) => item.activity?.state !== "skipped"), ...appointments],
+		data.settings,
+	);
 	const biggest = [...gaps].sort((a, b) => b.to - b.from - (a.to - a.from))[0];
 
-	const edit = (block: Block) =>
+	const edit = (block: Block) => {
+		if (protectedTime(block)) {
+			setNotice("This time comes from its module. Change it there to keep both schedules aligned.");
+			return;
+		}
+		setNotice(null);
 		setDraft({
 			id: block.id,
+			priority: block.priority ?? "Important",
+			fixed: fixedTime(block),
+			minimum: block.minimumLength ? String(block.minimumLength) : "",
+			deadline: block.deadline !== undefined ? clockOf(block.deadline) : "",
 			title: block.title,
 			time: clockOf(block.minutes),
 			length: String(block.length),
 			module: block.module,
 		});
-
+	};
 	const apply = () => {
 		if (!draft) return;
 		const minutes = readClock(draft.time, false);
@@ -55,9 +136,28 @@ export function PlanScreen() {
 			setNotice("Give the block a name and a time like 14:30.");
 			return;
 		}
-		const length = Math.max(0, Math.round(Number(draft.length) || 0));
+		const length = Number(draft.length);
+		const minimum = Number(draft.minimum || draft.length);
+		const deadline = draft.deadline.trim() ? readClock(draft.deadline, false) : undefined;
+		if (
+			!Number.isInteger(length) ||
+			length < 1 ||
+			length > 600 ||
+			!Number.isInteger(minimum) ||
+			minimum < 1 ||
+			minimum > length ||
+			deadline === null ||
+			minutes + length > 1440
+		) {
+			setNotice("Use 1–600 minutes, a minimum no longer than the block, and times within today.");
+			return;
+		}
 		const next: Block = {
 			id: draft.id ?? newId(),
+			priority: draft.priority,
+			fixed: draft.fixed,
+			...(draft.minimum ? { minimumLength: minimum } : {}),
+			...(deadline !== undefined ? { deadline } : {}),
 			minutes,
 			length,
 			title,
@@ -72,12 +172,15 @@ export function PlanScreen() {
 	};
 
 	const use = () => {
-		savePlan(today, blocks)
+		if (saving || stale) return;
+		setSaving(true);
+		savePlan(today, reconcilePlan(blocks, draftPlan(sources, data.settings), minutesOf(now)))
 			.then(() => {
 				haptics.success();
 				router.back();
 			})
 			.catch((error: unknown) => {
+				setSaving(false);
 				console.error("[daily] could not save the plan", error);
 				setNotice("Couldn't save on this phone. Try again.");
 			});
@@ -91,6 +194,10 @@ export function PlanScreen() {
 				onPress: () =>
 					setDraft({
 						id: null,
+						priority: "Important",
+						fixed: false,
+						minimum: "",
+						deadline: "",
 						title: "",
 						time: clockOf(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30),
 						length: "30",
@@ -102,10 +209,102 @@ export function PlanScreen() {
 				eyebrow={
 					saved
 						? "Your plan · tap a block to change it"
-						: "Drafted from your modules · edit anything"
+						: "Drafted from your modules · review before saving"
 				}
 				title="Plan the day"
 			/>
+			<Card tone="accent">
+				<PoText variant="title18">{target ? "Find a later time" : "Adjust my day"}</PoText>
+				<PoText variant="meta13" tone="textSecondary">
+					Keep appointments, fixed blocks and completed work in place. Shorten only where you set a
+					minimum. Changes stay here until you save.
+				</PoText>
+				{!target ? (
+					<View style={styles.chips}>
+						{(["Catch up", "Busy", "Low energy"] as const).map((value) => (
+							<FilterChip
+								key={value}
+								label={value}
+								selected={mode === value}
+								onPress={() => {
+									setMode(value);
+									setPreview(false);
+								}}
+							/>
+						))}
+					</View>
+				) : null}
+				{preview ? (
+					<>
+						{suggestion.changes.map((line, index) => (
+							<PoText key={index} variant="body15">
+								{line}
+							</PoText>
+						))}
+						{suggestion.unresolved.map((line, index) => (
+							<PoText key={index} variant="meta13" tone="textWarning">
+								{line}
+							</PoText>
+						))}
+						{!suggestion.changes.length && !suggestion.unresolved.length ? (
+							<PoText variant="meta13">No flexible blocks need moving.</PoText>
+						) : null}
+						{suggestion.changes.length ? (
+							<PillButton
+								label="Apply to draft"
+								onPress={() => {
+									setBlocks(suggestion.blocks);
+									setPreview(false);
+									setTarget(undefined);
+								}}
+							/>
+						) : null}
+						<PillButton
+							label="Keep original"
+							variant="secondary"
+							onPress={() => {
+								setPreview(false);
+								setTarget(undefined);
+							}}
+						/>
+					</>
+				) : (
+					<PillButton
+						label="Preview changes"
+						variant="secondary"
+						onPress={() => setPreview(true)}
+					/>
+				)}
+				{previous ? (
+					<PillButton
+						label="Undo last edit"
+						variant="ghost"
+						onPress={() => {
+							setEdited(previous);
+							setPrevious(null);
+							setPreview(false);
+						}}
+					/>
+				) : null}
+			</Card>
+			{stale ? (
+				<PoText variant="body15" tone="textDanger">
+					This plan changed on another screen. Reopen it before saving.
+				</PoText>
+			) : null}
+			{conflicts.map((line, index) => (
+				<PoText key={index} variant="meta13" tone="textWarning">
+					{line}
+				</PoText>
+			))}
+			{appointments.length ? (
+				<Card>
+					<PoText variant="row15">Reserved on your calendar</PoText>
+					{appointments.map((item) => (
+						<AgendaRow key={item.id} item={item} />
+					))}
+				</Card>
+			) : null}
 			<Card>
 				{items.map((item) => (
 					<AgendaRow key={item.id} item={item} onPress={() => edit(item)} />
@@ -133,26 +332,30 @@ export function PlanScreen() {
 			/>
 			<Footer>
 				<PillButton
-					label="Regenerate"
+					label="Refresh"
 					variant="secondary"
 					style={styles.flex}
 					onPress={() => {
 						haptics.tap();
-						setBlocks(draftPlan(sources, data.settings));
-						if (saved)
-							void removePlan(today).catch((error: unknown) =>
-								console.error("[daily] could not reset the plan", error),
-							);
+						const live = draftPlan(sources, data.settings);
+						setBlocks(refreshDraft(items, live, live));
+						setPreview(false);
+						setTarget(undefined);
 					}}
 				/>
-				<PillButton label="Use this plan" style={styles.flex} onPress={use} />
+				<PillButton
+					label={saving ? "Saving…" : "Use this plan"}
+					disabled={stale || saving || thinking || preview}
+					style={styles.flex}
+					onPress={use}
+				/>
 			</Footer>
 
 			<Sheet visible={designing} title="Design my day" onClose={() => setDesigning(false)}>
 				<View style={styles.sheet}>
 					<PoText variant="meta13" tone="textSecondary">
 						{ai.available
-							? "Your prayers, meals and training stay where they are. Say what else today needs; you can change every block after."
+							? "Your fixed blocks and linked routines stay in place. Review suggested additions before saving."
 							: "Sign in or add your own AI key to design your day with AI. You can still add and move blocks yourself."}
 					</PoText>
 					{ai.available ? (
@@ -179,16 +382,20 @@ export function PlanScreen() {
 										.then((day) => {
 											haptics.success();
 											setBlocks(
-												day.blocks.map((block) => ({
-													id: newId(),
-													minutes: block.minutes,
-													length: block.length,
-													title: block.title,
-													detail:
-														block.detail ||
-														`${MODULE_LABELS[block.module]} · ${block.length >= 60 ? hoursLabel(block.length) : `${block.length} min`}`,
-													module: block.module,
-												})),
+												refreshDraft(
+													items,
+													day.blocks.map((block) => ({
+														id: newId(),
+														minutes: block.minutes,
+														length: block.length,
+														title: block.title,
+														detail:
+															block.detail ||
+															`${MODULE_LABELS[block.module]} · ${block.length >= 60 ? hoursLabel(block.length) : `${block.length} min`}`,
+														module: block.module,
+													})),
+													draftPlan(sources, data.settings),
+												),
 											);
 											setDesigning(false);
 											setNotice(day.note || "Here's a draft. Change anything, then use it.");
@@ -214,6 +421,11 @@ export function PlanScreen() {
 			>
 				{draft ? (
 					<View style={styles.sheet}>
+						{notice ? (
+							<PoText variant="meta13" tone="textWarning">
+								{notice}
+							</PoText>
+						) : null}
 						<TextField
 							label="What"
 							value={draft.title}
@@ -234,6 +446,41 @@ export function PlanScreen() {
 							keyboardType="number-pad"
 							suffix="min"
 						/>
+						{typical ? (
+							<PillButton
+								label={`Use ${typical.minutes} min · median of ${typical.count} sessions`}
+								variant="secondary"
+								onPress={() => setDraft({ ...draft, length: String(typical.minutes) })}
+							/>
+						) : null}
+						<View style={styles.chips}>
+							{PRIORITIES.map((priority) => (
+								<FilterChip
+									key={priority}
+									label={priority}
+									selected={draft.priority === priority}
+									onPress={() => setDraft({ ...draft, priority })}
+								/>
+							))}
+						</View>
+						<FilterChip
+							label="Keep this time fixed"
+							selected={draft.fixed}
+							onPress={() => setDraft({ ...draft, fixed: !draft.fixed })}
+						/>
+						<TextField
+							label="Shortest useful length (optional)"
+							value={draft.minimum}
+							keyboardType="number-pad"
+							suffix="min"
+							onChangeText={(minimum) => setDraft({ ...draft, minimum })}
+						/>
+						<TextField
+							label="Finish by (optional)"
+							value={draft.deadline}
+							placeholder="17:00"
+							onChangeText={(deadline) => setDraft({ ...draft, deadline })}
+						/>
 						<View style={styles.chips}>
 							{PLAN_MODULES.map((module) => (
 								<FilterChip
@@ -244,7 +491,7 @@ export function PlanScreen() {
 								/>
 							))}
 						</View>
-						{draft.id ? (
+						{draft.id && !selected?.activity ? (
 							<PillButton
 								label="Remove from today"
 								variant="ghost"

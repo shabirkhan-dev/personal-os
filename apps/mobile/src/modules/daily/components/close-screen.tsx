@@ -1,3 +1,4 @@
+import { carryBlocks, carryOptions, daySummary } from "../lib/reflection";
 import { textStyles } from "@personal-os/tokens";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -22,8 +23,24 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 /** Close the day: the minimum day's result, every module's line, energy, one good thing, tomorrow. */
 export function CloseScreen() {
+	const day = useDailyToday();
+	if (day.data.loading || day.data.error)
+		return (
+			<DailyScreen>
+				<PoText variant="meta13">
+					{day.data.error ? "Couldn’t load today. Reopen to retry." : "Loading your day…"}
+				</PoText>
+			</DailyScreen>
+		);
+	return <Reflection key={day.today} day={day} />;
+}
+function Reflection({ day }: { day: ReturnType<typeof useDailyToday> }) {
 	const { colors } = usePoTheme();
-	const { data, sources, now, today, log, kept, total, streak } = useDailyToday();
+	const { data, sources, now, today, log, kept, total, streak, agenda } = day;
+	const [carry, setCarry] = useState(() => log?.carry?.map((item) => item.id) ?? []);
+	const [saveError, setError] = useState(false);
+	const options = carryOptions(agenda);
+	const summary = daySummary(agenda, now.getTime());
 	const finance = useFinanceSummary();
 	const [energy, setEnergy] = useState<number | null>(log?.energy ?? null);
 	const [good, setGood] = useState(log?.good ?? "");
@@ -33,12 +50,13 @@ export function CloseScreen() {
 
 	const close = () => {
 		setSaving(true);
-		closeDay(today, { energy, good, kept, total })
+		closeDay(today, { energy, good, kept, total, carry: carryBlocks(agenda, carry) })
 			.then(() => {
 				haptics.success();
 				router.back();
 			})
 			.catch((error: unknown) => {
+				setError(true);
 				console.error("[daily] could not close the day", error);
 				setSaving(false);
 			});
@@ -64,6 +82,38 @@ export function CloseScreen() {
 						? `⚡ ${streak}-day streak · never miss twice`
 						: "One miss is fine. Never miss twice: tomorrow's minimum day matters most."}
 				</PoText>
+			</Card>
+			<Card>
+				<CardHead title="Your plan" />
+				<PoText variant="body15">{`${summary.finished} of ${summary.total} finished · ${summary.partial} partial · ${summary.skipped} skipped`}</PoText>
+				{summary.tracked > 0 ? (
+					<PoText
+						variant="meta13"
+						tone="textSecondary"
+					>{`Timed blocks · ${summary.tracked} min tracked vs ${summary.planned} min planned`}</PoText>
+				) : null}
+				{options.length ? (
+					<>
+						<PoText variant="row15">Carry into tomorrow’s draft</PoText>
+						<PoText variant="meta13" tone="textSecondary">
+							Select unfinished personal blocks. They’ll keep their times with no deadline.
+						</PoText>
+						{options.map((item) => (
+							<CheckRow
+								key={item.id}
+								label={item.title}
+								value={clockOf(item.minutes)}
+								done={carry.includes(item.id)}
+								tone="textSecondary"
+								onPress={() =>
+									setCarry((ids) =>
+										ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id],
+									)
+								}
+							/>
+						))}
+					</>
+				) : null}
 			</Card>
 			<Card>
 				<CardHead title="Across your modules" />
@@ -163,6 +213,11 @@ export function CloseScreen() {
 					</View>
 				</View>
 			</Card>
+			{saveError ? (
+				<PoText variant="meta13" tone="textDanger">
+					Couldn’t save. Please try again.
+				</PoText>
+			) : null}
 			<Footer>
 				<PillButton
 					label="Not now"

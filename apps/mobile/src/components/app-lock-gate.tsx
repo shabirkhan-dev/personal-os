@@ -1,7 +1,7 @@
 import { usePathname } from "expo-router";
 import { useHomeView } from "@/modules/home/store/home-view";
 import { privateArea } from "@/lib/security/private-area";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { LogoMark } from "@/components/icons/logo-mark";
 import { PillButton } from "@/components/ui/pill-button";
@@ -25,7 +25,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 	const [granted, setGranted] = useState<string | null>(null);
 	const needsUnlock = locked || (area !== null && area !== granted);
 	useEffect(() => {
-		setGranted(null);
+		setGranted((previous) => (previous === area ? previous : null));
 	}, [area]);
 
 	useEffect(() => {
@@ -46,7 +46,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 		return () => subscription.remove();
 	}, [hydrate, left, returned]);
 
-	const ask = () => {
+	const ask = useCallback(() => {
 		if (asking.current) return;
 		asking.current = true;
 		setFailed(false);
@@ -62,13 +62,12 @@ export function AppLockGate({ children }: { children: ReactNode }) {
 			.finally(() => {
 				asking.current = false;
 			});
-	};
+	}, [area, unlock]);
 
 	// Ask as soon as the lock shows, and again each time the app comes back locked.
 	useEffect(() => {
 		if (hydrated && needsUnlock && !away) ask();
-		// oxlint-disable-next-line react/exhaustive-deps -- ask once per lock
-	}, [hydrated, needsUnlock, away, area]);
+	}, [hydrated, needsUnlock, away, ask]);
 
 	const covered = !hydrated || needsUnlock || (away && (settings.enabled || settings.privacy));
 	return (

@@ -35,6 +35,8 @@ const MIGRATIONS: readonly string[] = [
 	) WITHOUT ROWID;
 	CREATE INDEX records_dirty ON records (dirty) WHERE dirty = 1;
 	CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+	// Recover composite IDs rejected by the previous API, including deleted records.
+	"UPDATE records SET dirty = 1 WHERE instr(id, ':') > 0 AND collection IN ('faith-prayer-logs','health-doses','health-readings');",
 ];
 
 /**
@@ -152,16 +154,38 @@ export class RecordStore {
 		return rows.map(toRecord);
 	}
 
+	/** Rejected versions wait for an edit or explicit retry, without starving later uploads. */
+	async backupCounts() {
+		const rows = await this.db.all<{ dirty: number; n: number }>(
+			"SELECT dirty, COUNT(*) AS n FROM records WHERE dirty != 0 GROUP BY dirty",
+		);
+		return {
+			pending: rows.find((row) => row.dirty === 1)?.n ?? 0,
+			failed: rows.find((row) => row.dirty === 2)?.n ?? 0,
+		};
+	}
+
 	/** Clears the dirty flag, unless the record changed again while it was being pushed. */
 	markSynced(
 		records: readonly Pick<SyncRecord, "collection" | "id" | "updatedAt">[],
+		rejected: readonly { collection: string | null; id: string | null }[] = [],
 	): Promise<void> {
 		return this.write([], async () => {
 			await Promise.all(
 				records.map((record) =>
 					this.db.run(
-						"UPDATE records SET dirty = 0 WHERE collection = ? AND id = ? AND updated_at = ?",
-						[record.collection, record.id, record.updatedAt],
+						"UPDATE records SET dirty = ? WHERE collection = ? AND id = ? AND updated_at = ?",
+						[
+							rejected.some(
+								(item) =>
+									item.collection === record.collection && item.id === record.id.slice(0, 64),
+							)
+								? 2
+								: 0,
+							record.collection,
+							record.id,
+							record.updatedAt,
+						],
 					),
 				),
 			);

@@ -17,8 +17,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 11 | Faith | Respect individual practice, travel and local time changes | Implemented · review pending |
 | 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Implemented · review pending |
 | 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Implemented · review pending |
-| 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Next |
-| 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Queued |
+| 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Implemented · review pending |
+| 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Next |
 | 16 | Search | Answer historical queries with date filters and links to source records | Queued |
 | 17 | Templates | Preview, customize and safely reapply plans without duplicates | Queued |
 | 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Queued |
@@ -137,7 +137,12 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Match unfinished skill days to role and notes by shared terms. Show the match and a practice question in interview prep. Offer an editable follow-up after the interview ends until a nudge is logged.
 - 472 tests passed. Verify the skill path and mail handoff on device. A logged nudge records a handoff, not delivery. Fashion follows.
 
-## Fashion · pos-100
+## Fashion · [pos-100](https://github.com/shabirkhan-dev/personal-os/pull/150)
 
 - Exclude unavailable pieces when proposing outfits and refresh affected saved suggestions without rewriting wear history. Prefer favorites, choose Everyday, Work or Training on Fashion Home and penalize unsuitable shoes in rain.
 - 473 tests passed. Occasion matching uses garment names and is a preference. Verify wardrobe sync, saved plan review and narrow layouts on device. Review follows.
+
+## Review · pos-101
+
+- Compare each measure with the preceding seven dates and flag missing history. Use configured prayer counts, logged water days and actual spending records. Add one suggestion per local week as an all-day event tomorrow.
+- 475 tests passed. Comparisons use current settings for both periods. Verify calendar edit, deletion and sync on device. Assistant follows.

@@ -4,7 +4,7 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 
 | Order | Module | Acceptance scenario | State |
 |---|---|---|---|
-| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-86 |
+| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-87 |
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Next |
 | 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Queued |
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
@@ -55,8 +55,15 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Local verification passed with 427 tests, type checks, architecture checks and lint with existing warnings. Four new cases cover weekday selection, gaps between saved plans, stopping, malformed rules, deduplication and restoration.
 - Device checks remain open. Test a weekly task across a time zone change, save a one-day edit, skip it, carry it and restore the previous version after a restart.
 
-### pos-86 · Task order, preparation and recovery
+### pos-86 · [Task order, preparation and recovery](https://github.com/shabirkhan-dev/personal-os/pull/135)
 
 - Schedule a block after another task today. Previews account for prerequisite order, priority among eligible blocks, reserved preparation or travel time and recovery. Missing or skipped prerequisites and cycles stay visible for manual review. Manual schedules can still be saved with warnings.
 - 431 tests passed. Workspace type checks, architecture and lint passed with existing warnings. Local checks cover buffer conflicts, later moves with fixed dependents, circular or missing tasks, and persistence. Verify time entry, ordering and long task lists on a phone.
-- Next in Daily Life are additional day modes, energy and location preferences, feedback on suggestions and device verification. Home remains next in the module queue.
+- Day modes and preferences follow in pos-87. Home remains next in the module queue.
+
+### pos-87 · Day modes, energy and location
+
+- Preview travel and exam reservations, a custom availability window, a user-entered fasting window for flexible food blocks, weekend wake time, recovery breaks and an essentials-only adjustment for sick days. The existing plan is the normal day. Modes change the proposed schedule for today only.
+- Location is a manually entered label. Mismatches and high-demand work on a low-energy day stay visible for review. No GPS or automatic religious time calculation is involved.
+- Verified 435 mobile and domain tests, workspace type checks, architecture and lint with existing warnings. GitHub CI and Security passed for #133. Later stacked branches need CI against main when retargeted.
+- Next are feedback on duration suggestions, activity extensions, device verification and review. Home is second. The public beta workflow builds the earlier main revision and excludes these changes.

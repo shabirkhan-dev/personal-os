@@ -4,7 +4,7 @@ import { fixedTime, protectedTime } from "./activity";
 import { type AgendaItem, freeGaps, MODULE_LABELS } from "./daily-math";
 import { type Block, type DailySettings, PRIORITIES } from "./daily-model";
 
-export type Adjustment = "Catch up" | "Low energy" | "Busy";
+import { reservedWindow, reviewReason, windowed, type Adjustment, type DayContext } from "./modes";
 
 /** Preserve live commitments even if the saved plan predates an interview or time change. */
 export function reconcilePlan(saved: readonly Block[], live: readonly Block[], now = 1440) {
@@ -49,10 +49,36 @@ export function propose(
 	now: number,
 	mode: Adjustment,
 	only?: string,
+	context?: DayContext | null,
 ) {
+	if (!context && windowed(mode))
+		return {
+			blocks: [...blocks],
+			changes: [] as string[],
+			unresolved: ["Enter a start and end within today, for example 09:00 and 11:00."],
+		};
+	const day = context ?? { from: 0, to: 1440, place: "" };
+	const unresolved: string[] = [];
 	const byId = new Map(agenda.map((item) => [item.id, item]));
 	const movable = blocks.filter((item) => {
 		const row = byId.get(item.id);
+		if (
+			!row?.done &&
+			item.id !== "daily-sleep" &&
+			row?.activity?.state !== "skipped" &&
+			(!only || item.id === only)
+		) {
+			const reason = reviewReason(mode, day, item);
+			if (reason) {
+				unresolved.push(`${item.title} ${reason}. Kept in place for review.`);
+				return false;
+			}
+			if (
+				(fixedTime(item) || row?.activity?.state === "running") &&
+				reservedWindow(mode, day, item).some((w) => overlaps(w, item))
+			)
+				unresolved.push(`${item.title} overlaps the ${mode} window and stays fixed.`);
+		}
 		return (
 			!fixedTime(item) &&
 			!row?.done &&
@@ -69,8 +95,6 @@ export function propose(
 	];
 	const replacements = new Map<string, Block>();
 	const changes = new Map<string, string>();
-	const unresolved: string[] = [];
-
 	movable.sort(
 		(a, b) =>
 			rank(a) - rank(b) || (a.deadline ?? 1440) - (b.deadline ?? 1440) || a.minutes - b.minutes,
@@ -89,22 +113,29 @@ export function propose(
 		}
 		const ready = parent && !parent.done ? reservedEnd(replacements.get(parent.id) ?? parent) : 0;
 		const before = item.preparation ?? 0;
-		const after = item.recovery ?? 0;
+		const after = Math.max(item.recovery ?? 0, mode === "Recovery" ? 15 : 0);
 		const limit = occupied
 			.filter((other) => other.after === item.id)
 			.reduce((end, other) => Math.min(end, reservedStart(other)), 1440);
 
 		const minimum = Math.min(duration(item), item.minimumLength ?? duration(item));
 		const desired =
-			mode === "Low energy" || (mode === "Busy" && item.priority !== "Essential")
+			mode === "Low energy" ||
+			mode === "Recovery" ||
+			mode === "Sick" ||
+			((mode === "Busy" || mode === "Exam") && item.priority !== "Essential")
 				? minimum
 				: duration(item);
 		const earliest = only ? Math.max(now, item.minutes) + 15 : Math.max(now, item.minutes);
 		const start = Math.ceil(Math.max(earliest, Math.max(now, ready) + before) / 5) * 5;
-		const gaps = freeGaps(occupied, settings, 1).map((gap) => ({
-			from: Math.max(start, gap.from + before),
-			to: Math.min(Math.min(limit, gap.to) - after, item.deadline ?? 1440),
-		}));
+		const lower = mode === "Weekend" ? settings.weekendWakeAt : mode === "Custom" ? day.from : 0;
+		const upper = mode === "Custom" ? day.to : 1440;
+		const gaps = freeGaps([...occupied, ...reservedWindow(mode, day, item)], settings, 1).map(
+			(gap) => ({
+				from: Math.max(start, Math.max(lower, gap.from) + before),
+				to: Math.min(Math.min(upper, limit, gap.to) - after, item.deadline ?? 1440),
+			}),
+		);
 		const slot =
 			gaps.find((gap) => gap.to - gap.from >= desired) ??
 			gaps.find((gap) => gap.to - gap.from >= minimum);
@@ -114,12 +145,14 @@ export function propose(
 			continue;
 		}
 		const length = Math.min(desired, slot.to - slot.from);
-		if (slot.from === item.minutes && length === duration(item)) {
+		const addRest = after > (item.recovery ?? 0);
+		if (!addRest && slot.from === item.minutes && length === duration(item)) {
 			occupied.push(item);
 			continue;
 		}
 		const next = {
 			...item,
+			...(addRest ? { recovery: after } : {}),
 			minutes: slot.from,
 			length,
 			detail:
@@ -129,7 +162,7 @@ export function propose(
 		replacements.set(item.id, next);
 		changes.set(
 			item.id,
-			`${item.title} · ${clockOf(item.minutes)} → ${clockOf(slot.from)}${length === duration(item) ? "" : ` · ${length} min instead of ${duration(item)}`}`,
+			`${item.title} · ${clockOf(item.minutes)} → ${clockOf(slot.from)}${length === duration(item) ? "" : ` · ${length} min instead of ${duration(item)}`}${addRest ? " · 15 min recovery" : ""}`,
 		);
 	}
 	// An unplaced task reclaims its old slot. Roll back dependent moves as well.

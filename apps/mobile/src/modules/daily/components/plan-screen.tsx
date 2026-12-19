@@ -1,3 +1,5 @@
+import { ModePicker, emptyInput } from "./mode-picker";
+import { contextFor, type Adjustment } from "../lib/modes";
 import { ConstraintFields, type Constraints } from "./constraint-fields";
 import { orderWarnings } from "../lib/constraints";
 import { typicalMinutes } from "../lib/reflection";
@@ -6,7 +8,7 @@ import { useCalendar } from "@/modules/calendar/hooks/use-calendar";
 import { minutesOf } from "@/modules/home/lib/module-day";
 import { todayTimeline } from "../lib/timeline";
 import { fixedTime, protectedTime } from "../lib/activity";
-import { collisions, propose, reconcilePlan, type Adjustment } from "../lib/replan";
+import { collisions, propose, reconcilePlan } from "../lib/replan";
 import { restoreDraft } from "../lib/routines";
 import { CADENCES, type Routine, type PlanSnapshot, PRIORITIES } from "../lib/daily-model";
 import { router, useLocalSearchParams } from "expo-router";
@@ -82,6 +84,7 @@ function PlanEditor({
 			routines: nextRoutines,
 		});
 	};
+	const [input, setInput] = useState(emptyInput);
 	const [mode, setMode] = useState<Adjustment>("Catch up");
 	const [target, setTarget] = useState(later);
 	const [preview, setPreview] = useState(Boolean(later));
@@ -104,6 +107,7 @@ function PlanEditor({
 		minutesOf(now),
 		mode,
 		target,
+		contextFor(mode, input),
 	);
 	const conflicts = collisions(
 		items.filter((item) => !item.done && item.activity?.state !== "skipped"),
@@ -126,6 +130,8 @@ function PlanEditor({
 		setNotice(null);
 		setDraft({
 			id: block.id,
+			place: block.place ?? "",
+			demand: block.demand ?? null,
 			preparation: String(block.preparation ?? ""),
 			recovery: String(block.recovery ?? ""),
 			after: block.after ?? "",
@@ -176,6 +182,8 @@ function PlanEditor({
 		}
 		const next: Block = {
 			id: draft.id ?? newId(),
+			...(draft.demand ? { demand: draft.demand } : {}),
+			...(draft.place.trim() ? { place: draft.place.trim().slice(0, 60) } : {}),
 			...(draft.after ? { after: draft.after } : {}),
 			...(preparation ? { preparation } : {}),
 			...(recovery ? { recovery } : {}),
@@ -237,6 +245,8 @@ function PlanEditor({
 				onPress: () =>
 					setDraft({
 						id: null,
+						place: "",
+						demand: null,
 						preparation: "",
 						recovery: "",
 						after: "",
@@ -267,19 +277,15 @@ function PlanEditor({
 					set a minimum. Changes stay here until you save.
 				</PoText>
 				{!target ? (
-					<View style={styles.chips}>
-						{(["Catch up", "Busy", "Low energy"] as const).map((value) => (
-							<FilterChip
-								key={value}
-								label={value}
-								selected={mode === value}
-								onPress={() => {
-									setMode(value);
-									setPreview(false);
-								}}
-							/>
-						))}
-					</View>
+					<ModePicker
+						mode={mode}
+						input={input}
+						change={(value, fields) => {
+							setMode(value);
+							setInput(fields);
+							setPreview(false);
+						}}
+					/>
 				) : null}
 				{preview ? (
 					<>

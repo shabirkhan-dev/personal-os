@@ -81,7 +81,10 @@ export type DayLog = {
 export type SleepLog = { id: string; bedAt: string; wakeAt: string };
 
 export const PRIORITIES = ["Essential", "Important", "Optional"] as const;
+export const DEMANDS = ["Low", "Moderate", "High"] as const;
 export type Block = {
+	demand?: (typeof DEMANDS)[number];
+	place?: string;
 	after?: string;
 	preparation?: number;
 	recovery?: number;
@@ -254,6 +257,10 @@ function parseBlock(raw: unknown): Block | null {
 		id,
 		minutes: minute(raw.minutes, 9 * 60),
 		fixed: asBoolean(raw.fixed, false),
+		...(asString(raw.place, "").trim()
+			? { place: asString(raw.place, "").trim().slice(0, 60) }
+			: {}),
+		...(raw.demand ? { demand: oneOf(raw.demand, DEMANDS, "Moderate") } : {}),
 		...(asString(raw.after, "") ? { after: asString(raw.after, "") } : {}),
 		...(asNumber(raw.preparation, 0) > 0
 			? { preparation: Math.min(180, Math.round(asNumber(raw.preparation, 0))) }

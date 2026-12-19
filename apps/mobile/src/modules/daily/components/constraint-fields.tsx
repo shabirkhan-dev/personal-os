@@ -2,11 +2,17 @@ import { View, StyleSheet } from "react-native";
 import { FilterChip } from "@/components/module-ui";
 import { PoText } from "@/components/ui/po-text";
 import { TextField } from "@/components/ui/text-field";
-import type { Block } from "../lib/daily-model";
+import { DEMANDS, type Block } from "../lib/daily-model";
 import { createsCycle } from "../lib/constraints";
 import { clockOf } from "@/modules/home/lib/module-day";
 
-export type Constraints = { preparation: string; recovery: string; after: string };
+export type Constraints = {
+	place: string;
+	demand: (typeof DEMANDS)[number] | null;
+	preparation: string;
+	recovery: string;
+	after: string;
+};
 export function ConstraintFields({
 	draft,
 	blocks,
@@ -18,6 +24,24 @@ export function ConstraintFields({
 }) {
 	return (
 		<>
+			<TextField
+				label="Required location (optional)"
+				placeholder="Home"
+				value={draft.place}
+				onChangeText={(place) => change({ place })}
+			/>
+			<PoText variant="row15">Energy needed</PoText>
+			<View style={styles.row}>
+				<FilterChip label="Any" selected={!draft.demand} onPress={() => change({ demand: null })} />
+				{DEMANDS.map((demand) => (
+					<FilterChip
+						key={demand}
+						label={demand}
+						selected={draft.demand === demand}
+						onPress={() => change({ demand })}
+					/>
+				))}
+			</View>
 			<TextField
 				label="Travel or preparation before"
 				suffix="min"

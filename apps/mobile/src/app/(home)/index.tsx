@@ -389,7 +389,7 @@ function OverviewBody({
 		<MomentCard
 			key="moment"
 			moment={moment}
-			steps={priorities(moment, modules)}
+			steps={priorities(moment, modules, status)}
 			status={amountsHidden ? { ...status, finance: "Amounts hidden" } : status}
 			onOpen={onOpen}
 		/>

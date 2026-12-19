@@ -227,3 +227,38 @@ test("a late response cannot write records or cursor into a new account", async 
 	expect(await store.pending(1)).toHaveLength(1);
 	await expect(engine.sync()).rejects.toThrow("account changed");
 });
+
+test("the round cap reports incomplete progress and resumes on the next call", async () => {
+	const store = await RecordStore.open(memoryDriver());
+	let calls = 0;
+	const engine = createSyncEngine({
+		store,
+		transport: async ({ cursor }) => {
+			expect(Number(cursor)).toBe(calls);
+			return { cursor: String(++calls), changes: [], conflicts: [], hasMore: calls <= 25 };
+		},
+	});
+	await expect(engine.sync()).rejects.toThrow("incomplete");
+	expect(engine.getState()).toMatchObject({ status: "error", lastSyncedAt: null });
+	await engine.sync();
+	expect(calls).toBe(26);
+	expect(engine.getState().status).toBe("idle");
+});
+
+test("a local edit during the last request also reaches the server", async () => {
+	const store = await RecordStore.open(memoryDriver());
+	const server = fakeServer();
+	let first = true;
+	const engine = createSyncEngine({
+		store,
+		transport: async (request) => {
+			if (first) {
+				first = false;
+				await store.put("apps", "late", {});
+			}
+			return server.transport(request);
+		},
+	});
+	await engine.sync();
+	expect(server.rows.size).toBe(1);
+});

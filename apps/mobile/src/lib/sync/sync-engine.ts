@@ -36,6 +36,7 @@ const CURSOR_KEY = "sync.cursor";
 export type SyncEngine = {
 	/** Pushes and pulls until both sides are caught up. Concurrent calls share one run. */
 	sync(): Promise<void>;
+	retryFailed(): Promise<void>;
 	getState(): SyncState;
 	subscribe(listener: (state: SyncState) => void): () => void;
 };
@@ -90,7 +91,9 @@ export function createSyncEngine(options: {
 			if ((await store.backupCounts()).failed)
 				throw new Error("Some records could not be backed up");
 			guard();
-			setState({ status: "idle", lastSyncedAt: clock() });
+			const lastSyncedAt = clock();
+			await store.setMeta("sync.completed", String(lastSyncedAt), guard);
+			setState({ status: "idle", lastSyncedAt });
 		} catch (error) {
 			setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
 			throw error;
@@ -107,6 +110,10 @@ export function createSyncEngine(options: {
 			}
 			running = run();
 			return running;
+		},
+		async retryFailed() {
+			await store.retryFailed(guard);
+			await this.sync();
 		},
 		getState: () => state,
 		subscribe(listener) {

@@ -173,6 +173,9 @@ export class RecordStore {
 		};
 	}
 
+	retryFailed(guard: () => void) {
+		return this.write([], () => this.db.run("UPDATE records SET dirty = 1 WHERE dirty = 2"), guard);
+	}
 	/** Clears the dirty flag, unless the record changed again while it was being pushed. */
 	markSynced(
 		records: readonly Pick<SyncRecord, "collection" | "id" | "updatedAt">[],

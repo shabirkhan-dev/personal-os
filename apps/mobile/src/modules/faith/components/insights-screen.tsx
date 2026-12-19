@@ -1,3 +1,4 @@
+import { prayerHistory } from "../lib/prayer-history";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Icon } from "@/components/icons";
@@ -77,6 +78,10 @@ export function InsightsScreen() {
 	const speaker = useSpeaker();
 	const openSheet = useFaithUi((state) => state.openSheet);
 	const [range, setRange] = useState<Range>("week");
+	const [missedOnly, setMissedOnly] = useState(false);
+	const [expanded, setExpanded] = useState(false);
+	const period = rangeDates(range, now);
+	const history = prayerHistory(logs, period.from, period.days, missedOnly);
 	const [hidden, setHidden] = useState<string[]>([]);
 	const [notice, setNotice] = useState<string | null>(null);
 
@@ -208,6 +213,50 @@ export function InsightsScreen() {
 				</PoText>
 			) : null}
 
+			<SectionLabel>Prayer history</SectionLabel>
+			<PoText variant="meta13" tone="textSecondary">
+				{settings.place
+					? `Prayer times · ${settings.place.name || "Saved location"} · ${settings.method}`
+					: settings.setUp
+						? "Using manual times"
+						: "Prayer times not set"}
+			</PoText>
+			<FilterChip
+				label="Missed only"
+				selected={missedOnly}
+				onPress={() => {
+					setMissedOnly(!missedOnly);
+					setExpanded(false);
+				}}
+			/>
+			{history.length === 0 ? (
+				<PoText variant="meta13" tone="textSecondary">
+					{missedOnly
+						? "No prayers marked missed in this period."
+						: "No prayers logged in this period."}
+				</PoText>
+			) : null}
+			{history.slice(0, expanded ? undefined : 5).map((log) => (
+				<PoText
+					key={log.id}
+					variant="body15"
+				>{`${log.day} · ${PRAYER_LABELS[log.prayer]} · ${log.status}`}</PoText>
+			))}
+			{history.length > 5 ? (
+				<PillButton
+					variant="secondary"
+					label={expanded ? "Show fewer" : `Show all ${history.length}`}
+					onPress={() => setExpanded(!expanded)}
+				/>
+			) : null}
+			<PillButton
+				variant="secondary"
+				label="Review prayer reminders"
+				onPress={() => {
+					openSheet("reminders");
+					faithRoutes.today();
+				}}
+			/>
 			<SectionLabel>Worth a look</SectionLabel>
 			{found
 				.filter((insight) => !hidden.includes(insight.id))

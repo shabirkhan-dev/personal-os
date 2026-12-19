@@ -20,8 +20,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Implemented · review pending |
 | 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Implemented · review pending |
 | 16 | Search | Answer historical queries with date filters and links to source records | Implemented · review pending |
-| 17 | Templates | Preview, customize and safely reapply plans without duplicates | Next |
-| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Queued |
+| 17 | Templates | Preview, customize and safely reapply plans without duplicates | Implemented · review pending |
+| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Next |
 | 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Queued |
 
 ## Completion checks
@@ -153,7 +153,12 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - For new actions, compare saved results with every affected row before undo. Retry skips rows already restored. A competing write after preflight can still cause a partial restore. Older cards lack comparison data. No automatic replay of ambiguous writes after a crash.
 - 475 mobile/domain, 28 AI and 110 API tests passed. Check reconnects and both AI backends on device. Search follows.
 
-## Search · pos-103
+## Search · [pos-103](https://github.com/shabirkhan-dev/personal-os/pull/153)
 
 - Search by YYYY-MM-DD, or combine words with a 7, 30 or 90 day window. Show total matches and dates. Open matching transactions, training sessions and calendar events. Distinguish transfers and refunds.
 - 476 tests passed. Health links open the relevant list. Dates for applications and clothes reflect creation. Calendar indexes the saved start date. Verify route loading on device. Templates follow.
+
+## Templates · pos-104
+
+- Check live data when opening and applying a template. Skip matching records, protect challenge progress, filter repeated routine steps and let people select individual budget and minimum items. Preview product and area additions and confirm replacements.
+- 478 tests passed. Duplicate detection uses saved IDs and normalized names or card content. Renamed records with new IDs can appear new. Verify partial failures, repeat imports and capacity limits on device. Profile and Settings follow.

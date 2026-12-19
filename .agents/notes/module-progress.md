@@ -15,8 +15,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Implemented · review pending |
 | 10 | Care | Adjust routines for product availability and reported reactions | Implemented · review pending |
 | 11 | Faith | Respect individual practice, travel and local time changes | Implemented · review pending |
-| 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Next |
-| 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Queued |
+| 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Implemented · review pending |
+| 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Next |
 | 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Queued |
 | 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Queued |
 | 16 | Search | Answer historical queries with date filters and links to source records | Queued |
@@ -127,7 +127,12 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Mark products unavailable or record a reaction. Held steps remain editable and are left out of active routines and assistant logging. Restocking preserves the reaction until explicitly cleared.
 - 468 mobile and domain tests and 25 AI tests passed. Check shelf changes and linked steps on device. Faith follows.
 
-## Faith · pos-98
+## Faith · [pos-98](https://github.com/shabirkhan-dev/personal-os/pull/148)
 
 - Prayer reminders can switch to a temporary location and calculated times. Restore home prayers, manual times, method and school after the trip. A phone zone change prompts a review without collecting location in the background.
 - 470 tests passed. Check location denial, notification replacement and actual time zone changes on device. Legacy schedules learn their zone at the next setup or location save. Career follows.
+
+## Career · pos-99
+
+- Match unfinished skill days to role and notes by shared terms. Show the match and a practice question in interview prep. Offer an editable follow-up after the interview ends until a nudge is logged.
+- 472 tests passed. Verify the skill path and mail handoff on device. A logged nudge records a handoff, not delivery. Fashion follows.

@@ -85,7 +85,14 @@ export function recordResult(
 
 export function closeDay(
 	day: string,
-	input: { energy: number | null; good: string; carry: Block[]; kept: number; total: number },
+	input: {
+		energy: number | null;
+		good: string;
+		excludedTimes: string[];
+		carry: Block[];
+		kept: number;
+		total: number;
+	},
 	now = new Date(),
 ): Promise<void> {
 	return updateLog(day, (current) => ({

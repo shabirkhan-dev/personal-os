@@ -4,7 +4,7 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 
 | Order | Module | Acceptance scenario | State |
 |---|---|---|---|
-| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-87 |
+| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | Implemented · PR and device review pending |
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Next |
 | 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Queued |
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
@@ -61,9 +61,15 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - 431 tests passed. Workspace type checks, architecture and lint passed with existing warnings. Local checks cover buffer conflicts, later moves with fixed dependents, circular or missing tasks, and persistence. Verify time entry, ordering and long task lists on a phone.
 - Day modes and preferences follow in pos-87. Home remains next in the module queue.
 
-### pos-87 · Day modes, energy and location
+### pos-87 · [Day modes, energy and location](https://github.com/shabirkhan-dev/personal-os/pull/136)
 
 - Preview travel and exam reservations, a custom availability window, a user-entered fasting window for flexible food blocks, weekend wake time, recovery breaks and an essentials-only adjustment for sick days. The existing plan is the normal day. Modes change the proposed schedule for today only.
 - Location is a manually entered label. Mismatches and high-demand work on a low-energy day stay visible for review. No GPS or automatic religious time calculation is involved.
 - Verified 435 mobile and domain tests, workspace type checks, architecture and lint with existing warnings. GitHub CI and Security passed for #133. Later stacked branches need CI against main when retargeted.
-- Next are feedback on duration suggestions, activity extensions, device verification and review. Home is second. The public beta workflow builds the earlier main revision and excludes these changes.
+- Feedback and extensions follow in pos-88. Home is second. The public beta workflow builds the earlier main revision and excludes these changes.
+
+### pos-88 · Session review
+
+- Preview 15 more minutes during a running activity. The extension respects appointments, recovery, deadlines and wind-down. Uncheck inaccurate sessions at day close to exclude them from future estimates without deleting history.
+- Verified 439 tests, architecture, workspace types and lint with existing warnings. A SQLite test reopens the record store on the same in-memory database and verifies the running timer, routine, carryover, previous version and pending sync records.
+- Daily Life is ready for phone testing and review. On a device, verify process termination and cross-device sync, plus the checks above. Next implementation is Home.

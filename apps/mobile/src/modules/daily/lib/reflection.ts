@@ -54,7 +54,8 @@ export function daySummary(agenda: readonly AgendaItem[], now: number) {
 /** Use only completed, timed sessions for the same stable ID. Avoid guesses from untimed ticks. */
 export function typicalMinutes(logs: readonly DayLog[], id: string, today: string) {
 	const minutes = logs
-		.filter((log) => log.id < today)
+		.filter((log) => log.id < today && !log.excludedTimes?.includes(id))
+		.sort((a, b) => a.id.localeCompare(b.id))
 		.flatMap((log) => log.activities ?? [])
 		.filter(
 			(item) =>

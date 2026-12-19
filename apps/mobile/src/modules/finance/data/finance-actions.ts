@@ -157,7 +157,12 @@ export async function deleteEntry(item: Entry): Promise<void> {
 	if (item.billId) {
 		const bill = await currentBill(item.billId);
 		const month = billMonthOf(item);
-		if (bill) await saveItem(financeBills, unpaidBill(bill, month));
+		const remaining = await listItems(financeEntries);
+		if (
+			bill &&
+			!remaining.some((entry) => entry.billId === item.billId && billMonthOf(entry) === month)
+		)
+			await saveItem(financeBills, unpaidBill(bill, month));
 	}
 }
 

@@ -95,7 +95,16 @@ export type Block = {
 	module: PlanModule;
 };
 
-export type DayPlan = { id: string; blocks: Block[]; createdAt: string };
+export const CADENCES = ["Every day", "Weekdays", "Weekends", "Weekly"] as const;
+export type Routine = { block: Block; cadence: (typeof CADENCES)[number]; weekday: number };
+export type PlanSnapshot = { blocks: Block[]; routines: Routine[] };
+export type DayPlan = {
+	id: string;
+	blocks: Block[];
+	createdAt: string;
+	routines?: Routine[];
+	previous?: PlanSnapshot;
+};
 
 // --- parsing ------------------------------------------------------------------------------------
 
@@ -254,12 +263,41 @@ function parseBlock(raw: unknown): Block | null {
 	};
 }
 
+function parseRoutine(raw: unknown): Routine | null {
+	if (!isRecord(raw)) return null;
+	const block = parseBlock(raw.block);
+	const cadence = CADENCES.find((c) => c === raw.cadence);
+	const weekday = asNumber(raw.weekday, -1);
+	if (
+		!block ||
+		block.module !== "daily-life" ||
+		block.id === "daily-sleep" ||
+		!cadence ||
+		!Number.isInteger(weekday) ||
+		weekday < 0 ||
+		weekday > 6
+	)
+		return null;
+	return { block, cadence, weekday };
+}
+
 export function parsePlan(raw: unknown): DayPlan | null {
 	if (!isRecord(raw)) return null;
 	const id = asDay(raw.id);
 	if (!id) return null;
 	return {
 		id,
+		...(Array.isArray(raw.routines) ? { routines: asArray(raw.routines, parseRoutine) } : {}),
+		...(isRecord(raw.previous) &&
+		Array.isArray(raw.previous.blocks) &&
+		Array.isArray(raw.previous.routines)
+			? {
+					previous: {
+						blocks: asArray(raw.previous.blocks, parseBlock),
+						routines: asArray(raw.previous.routines, parseRoutine),
+					},
+				}
+			: {}),
 		blocks: asArray(raw.blocks, parseBlock).sort((a, b) => a.minutes - b.minutes),
 		createdAt: asIso(raw.createdAt) ?? new Date(0).toISOString(),
 	};

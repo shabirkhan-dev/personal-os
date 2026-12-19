@@ -4,6 +4,7 @@ import { dayKey } from "@/lib/day";
 import {
 	type Block,
 	type DailySettings,
+	type PlanSnapshot,
 	type DayLog,
 	emptyLog,
 	type MinimumKey,
@@ -108,12 +109,15 @@ export function removeSleep(id: string): Promise<void> {
 	return removeItem(sleepLogs, id);
 }
 
-export function savePlan(day: string, blocks: readonly Block[], now = new Date()): Promise<void> {
-	return saveItem(dayPlans, {
-		id: day,
-		blocks: [...blocks].sort((a, b) => a.minutes - b.minutes),
-		createdAt: now.toISOString(),
-	});
+export async function savePlan(
+	day: string,
+	plan: PlanSnapshot,
+	previous: PlanSnapshot,
+	expected: string | undefined,
+): Promise<void> {
+	const stored = (await listItems(dayPlans)).find((item) => item.id === day);
+	if (stored?.createdAt !== expected) throw new Error("Plan changed. Reopen before saving.");
+	await saveItem(dayPlans, { id: day, ...plan, previous, createdAt: new Date().toISOString() });
 }
 
 export function removePlan(day: string): Promise<void> {

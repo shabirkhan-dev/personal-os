@@ -5,7 +5,8 @@ import { minutesOf } from "@/modules/home/lib/module-day";
 import { todayTimeline } from "../lib/timeline";
 import { fixedTime, protectedTime } from "../lib/activity";
 import { collisions, propose, reconcilePlan, type Adjustment } from "../lib/replan";
-import { PRIORITIES } from "../lib/daily-model";
+import { restoreDraft } from "../lib/routines";
+import { CADENCES, type Routine, type PlanSnapshot, PRIORITIES } from "../lib/daily-model";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -28,6 +29,7 @@ import { AgendaRow, Card } from "./daily-cards";
 import { DailyScreen } from "./daily-screen";
 
 type Draft = {
+	cadence: Routine["cadence"] | null;
 	priority: (typeof PRIORITIES)[number];
 	fixed: boolean;
 	minimum: string;
@@ -68,12 +70,15 @@ function PlanEditor({
 	const { data, sources, now, today, saved, log } = daily;
 	const [original] = useState(saved?.createdAt);
 	const stale = original !== saved?.createdAt;
-	const [edited, setEdited] = useState<Block[] | null>(null);
-	const blocks = edited ?? daily.blocks;
-	const [previous, setPrevious] = useState<Block[] | null>(null);
-	const setBlocks = (change: Block[] | ((value: Block[]) => Block[])) => {
-		setPrevious(blocks);
-		setEdited(typeof change === "function" ? change(blocks) : change);
+	const [edited, setEdited] = useState<PlanSnapshot | null>(null);
+	const { blocks, routines } = edited ?? daily;
+	const [previous, setPrevious] = useState<PlanSnapshot | null>(null);
+	const setBlocks = (change: Block[] | ((value: Block[]) => Block[]), nextRoutines = routines) => {
+		setPrevious({ blocks, routines });
+		setEdited({
+			blocks: typeof change === "function" ? change(blocks) : change,
+			routines: nextRoutines,
+		});
 	};
 	const [mode, setMode] = useState<Adjustment>("Catch up");
 	const [target, setTarget] = useState(later);
@@ -118,6 +123,7 @@ function PlanEditor({
 		setNotice(null);
 		setDraft({
 			id: block.id,
+			cadence: null,
 			priority: block.priority ?? "Important",
 			fixed: fixedTime(block),
 			minimum: block.minimumLength ? String(block.minimumLength) : "",
@@ -164,8 +170,17 @@ function PlanEditor({
 			detail: `${MODULE_LABELS[draft.module]} · ${length >= 60 ? hoursLabel(length) : `${length} min`}`,
 			module: draft.module,
 		};
-		setBlocks((list) =>
-			[...list.filter((item) => item.id !== next.id), next].sort((a, b) => a.minutes - b.minutes),
+		const nextRoutines =
+			draft.cadence && next.module === "daily-life"
+				? [
+						...routines.filter((rule) => rule.block.id !== next.id),
+						{ block: next, cadence: draft.cadence, weekday: now.getDay() },
+					]
+				: routines;
+		setBlocks(
+			(list) =>
+				[...list.filter((item) => item.id !== next.id), next].sort((a, b) => a.minutes - b.minutes),
+			nextRoutines,
 		);
 		setDraft(null);
 		setNotice(null);
@@ -174,7 +189,15 @@ function PlanEditor({
 	const use = () => {
 		if (saving || stale) return;
 		setSaving(true);
-		savePlan(today, reconcilePlan(blocks, draftPlan(sources, data.settings), minutesOf(now)))
+		savePlan(
+			today,
+			{
+				blocks: reconcilePlan(blocks, draftPlan(sources, data.settings), minutesOf(now)),
+				routines,
+			},
+			{ blocks: daily.blocks, routines: daily.routines },
+			original,
+		)
 			.then(() => {
 				haptics.success();
 				router.back();
@@ -194,6 +217,7 @@ function PlanEditor({
 				onPress: () =>
 					setDraft({
 						id: null,
+						cadence: null,
 						priority: "Important",
 						fixed: false,
 						minimum: "",
@@ -275,6 +299,28 @@ function PlanEditor({
 						onPress={() => setPreview(true)}
 					/>
 				)}
+				{saved?.previous ? (
+					<PillButton
+						label="Preview previous save"
+						variant="secondary"
+						onPress={() => {
+							if (!saved.previous) return;
+							const restored = restoreDraft(
+								saved.previous,
+								blocks,
+								(log?.activities ?? []).map((item) => item.id),
+								draftPlan(sources, data.settings),
+								minutesOf(now),
+							);
+							setBlocks(restored.blocks, restored.routines);
+							setTarget(undefined);
+							setPreview(false);
+							setNotice(
+								"Previous plan loaded into the draft. Tracked activities and live commitments stay in place.",
+							);
+						}}
+					/>
+				) : null}
 				{previous ? (
 					<PillButton
 						label="Undo last edit"
@@ -310,6 +356,37 @@ function PlanEditor({
 					<AgendaRow key={item.id} item={item} onPress={() => edit(item)} />
 				))}
 			</Card>
+			{routines.length ? (
+				<Card>
+					<PoText variant="row15">Repeating personal routines</PoText>
+					<PoText variant="meta13">
+						Removing a block from today leaves future days unchanged. Stop a routine here and save
+						to end future repeats.
+					</PoText>
+					{routines.map((rule) => (
+						<View key={rule.block.id} style={styles.free}>
+							<PoText variant="body15">
+								{rule.block.title} · {clockOf(rule.block.minutes)} ·{" "}
+								{rule.cadence === "Weekly"
+									? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][
+											rule.weekday
+										]
+									: rule.cadence}
+							</PoText>
+							<PillButton
+								label={`Stop repeating ${rule.block.title}`}
+								variant="secondary"
+								onPress={() =>
+									setBlocks(
+										blocks,
+										routines.filter((other) => other.block.id !== rule.block.id),
+									)
+								}
+							/>
+						</View>
+					))}
+				</Card>
+			) : null}
 			{biggest ? (
 				<View style={[styles.free, { backgroundColor: colors.statusSuccessSubtle }]}>
 					<PoText variant="eyebrow11" tone="textSuccess">
@@ -491,6 +568,30 @@ function PlanEditor({
 								/>
 							))}
 						</View>
+						{draft.module === "daily-life" ? (
+							<>
+								<PoText variant="row15">Apply these details to</PoText>
+								<View style={styles.chips}>
+									<FilterChip
+										label="Today only"
+										selected={!draft.cadence}
+										onPress={() => setDraft({ ...draft, cadence: null })}
+									/>
+									{CADENCES.map((cadence) => (
+										<FilterChip
+											key={cadence}
+											label={cadence}
+											selected={draft.cadence === cadence}
+											onPress={() => setDraft({ ...draft, cadence })}
+										/>
+									))}
+								</View>
+								<PoText variant="meta13">
+									Today only keeps any existing repeat schedule. Weekly repeats on this day of the
+									week.
+								</PoText>
+							</>
+						) : null}
 						{draft.id && !selected?.activity ? (
 							<PillButton
 								label="Remove from today"

@@ -154,7 +154,7 @@ about a second after they happen.
 ```
 
 `cursor` is `null` on the first sync. `collection` is lower-kebab-case (≤ 64), `id` is
-`[A-Za-z0-9_-]{1,64}`, `data` any JSON up to 64 KB, `updatedAt`/`deletedAt` milliseconds. At most
+`[A-Za-z0-9_:-]{1,64}`, `data` any JSON up to 64 KB, `updatedAt`/`deletedAt` milliseconds. At most
 200 changes. `200` returns:
 
 ```json

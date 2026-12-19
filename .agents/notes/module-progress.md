@@ -12,8 +12,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 06 | Wishlist | Compare affordability against committed expenses and savings goals | Implemented · review pending |
 | 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Implemented · review pending |
 | 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Implemented · review pending |
-| 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Next |
-| 10 | Care | Adjust routines for product availability and reported reactions | Queued |
+| 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Implemented · review pending |
+| 10 | Care | Adjust routines for product availability and reported reactions | Next |
 | 11 | Faith | Respect individual practice, travel and local time changes | Queued |
 | 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Queued |
 | 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Queued |
@@ -110,8 +110,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Exclusions are text matches for this preview only. They cannot check allergy safety. Stock reflects presence, not quantity. A cap requires prices. Estimates use planned portions, with one serving for replacements.
 - 461 tests passed with workspace types, lint and architecture. Cases cover cost reservation, unavailable ingredients, unknown prices, pantry matches and logged slots. On device verify the preview, save, and regenerated grocery list. Workout follows.
 
-## Workout · pos-95
+## Workout · [pos-95](https://github.com/shabirkhan-dev/personal-os/pull/145)
 
 - Save the active exercise snapshot, reps, weight and hold timer locally. Pause preserves time. Resume or explicitly discard an existing workout before starting a different one. Closing the final review and reopening it does not log the last set twice.
 - Offer same-pattern equipment substitutions or a lighter option with fewer sets and longer rest when readiness is low. Adjustments are for this workout only and remove progression credit for the changed exercise.
 - 464 tests passed with lint, architecture and type checks. On device verify interrupted countdowns, rest notifications, final review and Android process death. The existing local document store delays writes by 250 ms. A forced exit inside that interval could lose the last input. Health follows.
+
+## Health · pos-96
+
+- Records now has a searchable Timeline. Filter medication logs, symptoms, sleep, visits, readings, lab results and documents for 7, 30, 90 days or all history through today.
+- Each item retains its source. Separate sleep observations stay separate. Dose rows show scheduled time and actual logging time. The timeline makes no diagnosis or causal inference.
+- 466 tests passed with workspace types, lint and architecture. Check imported data, private mode and long histories on device. Next is Care.

@@ -9,7 +9,7 @@ const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(v
 export const syncRecordSchema = z
 	.object({
 		collection: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-		id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+		id: z.string().regex(/^[A-Za-z0-9_:-]{1,64}$/),
 		data: z.unknown().refine((value) => value !== undefined, "data is required"),
 		updatedAt: millis,
 		deletedAt: millis.nullable(),
@@ -42,7 +42,7 @@ export type SyncRecordView = {
 	deletedAt: number | null;
 };
 
-/** A pushed record the server skipped; the phone stops resending it. */
+/** A pushed record the server skipped; the phone retains it for repair. */
 export type SyncRejection = {
 	collection: string | null;
 	id: string | null;

@@ -175,3 +175,37 @@ describe("claimStore", () => {
 		expect(await store.list("apps")).toHaveLength(0);
 	});
 });
+
+test("skipped versions stay visible as failures without blocking valid changes", async () => {
+	const store = await RecordStore.open(memoryDriver());
+	await store.put("apps", "bad", {});
+	await store.put("apps", "ok", {});
+	const engine = createSyncEngine({
+		store,
+		transport: async () => ({
+			cursor: "1",
+			changes: [],
+			conflicts: [],
+			hasMore: false,
+			rejected: [{ collection: "apps", id: "bad", reason: "invalid" }],
+		}),
+	});
+	await expect(engine.sync()).rejects.toThrow("backed up");
+	expect(await store.backupCounts()).toEqual({ pending: 0, failed: 1 });
+	expect(engine.getState().lastSyncedAt).toBeNull();
+	await store.put("apps", "bad", { fixed: true });
+	expect(await store.backupCounts()).toEqual({ pending: 1, failed: 0 });
+});
+
+test("an upgrade retries previously skipped composite ids once", async () => {
+	const db = memoryDriver();
+	const store = await RecordStore.open(db);
+	await store.put("health-doses", "m:2026-01-01:480", {});
+	await store.put("apps", "other", {});
+	await store.markSynced(await store.pending(10));
+	await db.exec("PRAGMA user_version=1");
+	const migrated = await RecordStore.open(db);
+	expect((await migrated.pending(10)).map((row) => row.id)).toEqual(["m:2026-01-01:480"]);
+	await migrated.markSynced(await migrated.pending(10));
+	expect(await (await RecordStore.open(db)).pending(10)).toHaveLength(0);
+});

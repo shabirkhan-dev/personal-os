@@ -83,6 +83,17 @@ describe("POST /sync", () => {
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 
+	it("round trips composite ids used by Health and Faith", async () => {
+		const fresh = (await signIn(call)).accessToken;
+		const ids = ["2026-01-01:fajr", "med:2026-01-01:480", "hc:sample", "hk:steps:2026-01-01"];
+		const response = await sync(
+			null,
+			ids.map((id) => record(id, 1)),
+			fresh,
+		);
+		expect(response.data.changes.map((row) => row.id).sort()).toEqual(ids.sort());
+	});
+
 	it("skips bad records instead of failing the batch, so a phone never gets stuck", async () => {
 		const fresh = (await signIn(call)).accessToken;
 		const response = await sync(

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { PillButton } from "@/components/ui/pill-button";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Icon } from "@/components/icons";
@@ -23,6 +25,9 @@ export default function ModulesScreen() {
 	const modules = useOnboardingStore((state) => state.modules);
 	const toggleModule = useOnboardingStore((state) => state.toggleModule);
 
+	const set = useOnboardingStore((state) => state.set);
+	const [showExtras, setShowExtras] = useState(false);
+	const minimal = modules.length === 1 && modules[0] === "daily-life";
 	const recommendedIds = modulesForGoals(goals);
 	const recommended = recommendedIds
 		.map((id) => moduleOptions.find((option) => option.id === id))
@@ -41,9 +46,21 @@ export default function ModulesScreen() {
 			step={5}
 			route={onboardingRoutes.modules}
 			title="Your modules"
-			body={["Matched to your goals. Turn any on or off."]}
+			body={[
+				"Start with Daily Life or choose modules for your goals. You can change these later in Profile.",
+			]}
 			gap={18}
 		>
+			{!minimal || recommendedIds.length > 1 ? (
+				<PillButton
+					variant="secondary"
+					label={minimal ? "Use goal recommendations" : "Start with Daily Life only"}
+					onPress={() => {
+						haptics.select();
+						set("modules", minimal ? recommendedIds : ["daily-life"]);
+					}}
+				/>
+			) : null}
 			<View style={styles.labelRow}>
 				<View style={styles.labelLeft}>
 					<Icon name="Filled/Sparkle" size={14} color={colors.statusViolet} />
@@ -105,47 +122,61 @@ export default function ModulesScreen() {
 						</PoText>
 					</View>
 					<View style={styles.gap10} />
-					<Animated.View layout={LinearTransition} style={styles.extras}>
-						{extras.map((option) => {
-							const on = modules.includes(option.id);
-							return (
-								<Pressable
-									key={option.id}
-									accessibilityRole="checkbox"
-									accessibilityLabel={`Add ${option.label}`}
-									accessibilityState={{ checked: on }}
-									onPress={() => toggleModule(option.id)}
-									style={[
-										styles.extra,
-										on
-											? {
-													borderStyle: "solid",
-												}
-											: {},
-									]}
-								>
-									<View style={[styles.tile40, { backgroundColor: colors[option.tileTone] }]}>
-										<Icon name={option.icon} color={colors[option.iconTone]} />
-									</View>
-									<PoText
-										variant="row15"
-										tone={on ? "textPrimary" : "textSecondary"}
-										style={styles.flex}
-										numberOfLines={1}
+					<PillButton
+						variant="secondary"
+						label={
+							showExtras
+								? "Hide optional modules"
+								: `Explore ${extras.length} more · ${extras.filter((option) => modules.includes(option.id)).length} on`
+						}
+						onPress={() => setShowExtras(!showExtras)}
+					/>
+					{showExtras ? (
+						<Animated.View layout={LinearTransition} style={styles.extras}>
+							{extras.map((option) => {
+								const on = modules.includes(option.id);
+								return (
+									<Pressable
+										key={option.id}
+										accessibilityRole="checkbox"
+										accessibilityLabel={`${option.label}. ${option.summary}`}
+										accessibilityState={{ checked: on }}
+										onPress={() => toggleModule(option.id)}
+										style={[
+											styles.extra,
+											on
+												? {
+														borderStyle: "solid",
+													}
+												: {},
+										]}
 									>
-										{option.label}
-									</PoText>
-									{on ? (
-										<Checkbox checked size={24} />
-									) : (
-										<View style={[styles.add, { backgroundColor: colors.bgSubtle }]}>
-											<Icon name="Filled/Plus" size={16} color={colors.textPrimary} />
+										<View style={[styles.tile40, { backgroundColor: colors[option.tileTone] }]}>
+											<Icon name={option.icon} color={colors[option.iconTone]} />
 										</View>
-									)}
-								</Pressable>
-							);
-						})}
-					</Animated.View>
+										<PoText
+											variant="row15"
+											tone={on ? "textPrimary" : "textSecondary"}
+											style={styles.flex}
+										>
+											{option.label}
+											{"\n"}
+											<PoText variant="meta13" tone="textSecondary">
+												{option.summary}
+											</PoText>
+										</PoText>
+										{on ? (
+											<Checkbox checked size={24} />
+										) : (
+											<View style={[styles.add, { backgroundColor: colors.bgSubtle }]}>
+												<Icon name="Filled/Plus" size={16} color={colors.textPrimary} />
+											</View>
+										)}
+									</Pressable>
+								);
+							})}
+						</Animated.View>
+					) : null}
 				</>
 			) : null}
 		</SetupFrame>

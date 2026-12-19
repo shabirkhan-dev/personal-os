@@ -209,3 +209,21 @@ test("an upgrade retries previously skipped composite ids once", async () => {
 	await migrated.markSynced(await migrated.pending(10));
 	expect(await (await RecordStore.open(db)).pending(10)).toHaveLength(0);
 });
+
+test("a late response cannot write records or cursor into a new account", async () => {
+	const store = await RecordStore.open(memoryDriver());
+	await claimStore(store, "A");
+	const engine = createSyncEngine({
+		store,
+		transport: async () => {
+			await claimStore(store, "B");
+			await store.put("apps", "b", {});
+			return { cursor: "77", changes: [sized("a", 1)], conflicts: [], hasMore: true };
+		},
+	});
+	await expect(engine.sync()).rejects.toThrow("account changed");
+	expect(await store.getMeta("sync.cursor")).toBeNull();
+	expect(await store.list("c")).toEqual([]);
+	expect(await store.pending(1)).toHaveLength(1);
+	await expect(engine.sync()).rejects.toThrow("account changed");
+});

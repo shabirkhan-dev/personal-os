@@ -32,7 +32,6 @@ export const PUSH_BYTES = 512 * 1024;
 /** Stops a runaway loop; anything left goes on the next sync. */
 const MAX_ROUNDS = 25;
 const CURSOR_KEY = "sync.cursor";
-const OWNER_KEY = "sync.owner";
 
 export type SyncEngine = {
 	/** Pushes and pulls until both sides are caught up. Concurrent calls share one run. */
@@ -45,8 +44,14 @@ export function createSyncEngine(options: {
 	store: RecordStore;
 	transport: SyncTransport;
 	clock?: () => number;
+	active?: () => boolean;
 }): SyncEngine {
 	const { store, transport, clock = Date.now } = options;
+	const checkStore = store.syncGuard();
+	const guard = () => {
+		checkStore();
+		if (options.active && !options.active()) throw new Error("Sync session ended");
+	};
 	const listeners = new Set<(state: SyncState) => void>();
 	let state: SyncState = { status: "idle", lastSyncedAt: null, error: null };
 	let running: Promise<void> | null = null;
@@ -63,11 +68,12 @@ export function createSyncEngine(options: {
 		const pending = await store.pending(PUSH_BATCH);
 		const changes = withinBudget(pending, PUSH_BYTES);
 		const cursor = await store.getMeta(CURSOR_KEY);
+		guard();
 		const response = await transport({ cursor, changes });
-		await store.markSynced(changes, response.rejected);
+		await store.markSynced(changes, response.rejected, guard);
 
-		await store.applyRemote([...response.conflicts, ...response.changes]);
-		await store.setMeta(CURSOR_KEY, response.cursor);
+		await store.applyRemote([...response.conflicts, ...response.changes], guard);
+		await store.setMeta(CURSOR_KEY, response.cursor, guard);
 		const caughtUp =
 			!response.hasMore && changes.length === pending.length && pending.length < PUSH_BATCH;
 		if (!caughtUp) await runRound(round + 1);
@@ -84,6 +90,7 @@ export function createSyncEngine(options: {
 			} while (again);
 			if ((await store.backupCounts()).failed)
 				throw new Error("Some records could not be backed up");
+			guard();
 			setState({ status: "idle", lastSyncedAt: clock() });
 		} catch (error) {
 			setState({ status: "error", error: error instanceof Error ? error.message : String(error) });
@@ -128,8 +135,5 @@ export function withinBudget(records: readonly SyncRecord[], budget: number): Sy
  * before sign-in is kept); a different account starts from an empty store.
  */
 export async function claimStore(store: RecordStore, userId: string): Promise<void> {
-	const owner = await store.getMeta(OWNER_KEY);
-	if (owner === userId) return;
-	if (owner !== null) await store.clear();
-	await store.setMeta(OWNER_KEY, userId);
+	await store.claim(userId);
 }

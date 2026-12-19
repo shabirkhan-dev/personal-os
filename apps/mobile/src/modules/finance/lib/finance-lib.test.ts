@@ -77,6 +77,13 @@ const bill = (fields: Partial<Bill>): Bill => ({
 	...fields,
 });
 
+it("charges one daily cost per calendar day across daylight saving boundaries", () => {
+	const fixed = { ...settings, monthlyCost: 3000, monthlyIncome: 0 };
+	expect(project(10000, fixed, new Date(2026, 10, 1)).points[1]?.balance).toBe(7000);
+	expect(project(3000, fixed, new Date(2026, 10, 1)).runsOut).toEqual(new Date(2026, 11, 1));
+	expect(project(3100, fixed, new Date(2026, 2, 1)).runsOut).toEqual(new Date(2026, 3, 1));
+});
+
 describe("runway", () => {
 	it("counts 81 days from Rs 148,500 at Rs 55,000 a month", () => {
 		expect(monthlyBurn(settings)).toBe(55_000);
@@ -406,11 +413,4 @@ describe("parsing", () => {
 		).toMatchObject({ dueDay: 31, paid: ["2026-10"] });
 		expect(parseSource({ id: "s", name: "" })).toBeNull();
 	});
-});
-
-it("charges one daily cost per calendar day across daylight saving boundaries", () => {
-	const fixed = { ...settings, monthlyCost: 3000, monthlyIncome: 0 };
-	expect(project(10000, fixed, new Date(2026, 10, 1)).points[1]?.balance).toBe(7000);
-	expect(project(3000, fixed, new Date(2026, 10, 1)).runsOut).toEqual(new Date(2026, 11, 1));
-	expect(project(3100, fixed, new Date(2026, 2, 1)).runsOut).toEqual(new Date(2026, 3, 1));
 });

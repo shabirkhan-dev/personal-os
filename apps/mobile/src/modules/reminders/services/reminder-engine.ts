@@ -2,7 +2,12 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { prepareNotifications } from "@/modules/onboarding/services/reminders.service";
 import { loadReminderSettings } from "../data/collections";
-import { type Planned, type ReminderAction, withinBudget } from "../lib/reminder-plan";
+import {
+	type Planned,
+	type ReminderAction,
+	withinBudget,
+	allowedDuringQuietHours,
+} from "../lib/reminder-plan";
 import { nextFire } from "./reminder-engine-math";
 
 /**
@@ -190,7 +195,8 @@ export function syncGroup(group: ReminderGroup, plans: readonly Planned[]): Prom
 
 async function replaceGroup(group: ReminderGroup, all: readonly Planned[]): Promise<number> {
 	const settings = await loadReminderSettings();
-	const plans = Platform.OS === "ios" ? withinBudget(all, IOS_BUDGET[group]) : [...all];
+	const audible = all.filter((plan) => allowedDuringQuietHours(plan, settings.quiet));
+	const plans = Platform.OS === "ios" ? withinBudget(audible, IOS_BUDGET[group]) : audible;
 	const key = signature(plans, settings.exact, settings.snoozeMinutes);
 	const { granted } = await Notifications.getPermissionsAsync();
 	if (granted && lastPlans.get(group) === key) return plans.length;

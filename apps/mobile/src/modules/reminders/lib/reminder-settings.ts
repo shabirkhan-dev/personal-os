@@ -10,6 +10,7 @@ export type ReminderSettings = {
 	id: "settings";
 	/** Android: deliver important reminders as alarm clocks, so battery savers can't delay them. */
 	exact: boolean;
+	quiet: { on: boolean; from: number; to: number };
 	/** Ask again when a medicine isn't marked taken. */
 	followUps: boolean;
 	followUpMinutes: number;
@@ -30,6 +31,7 @@ export function defaultReminderSettings(): ReminderSettings {
 	return {
 		id: "settings",
 		exact: true,
+		quiet: { on: false, from: 1320, to: 420 },
 		followUps: true,
 		followUpMinutes: 30,
 		snoozeMinutes: 10,
@@ -60,9 +62,15 @@ export function parseReminderSettings(raw: unknown): ReminderSettings | null {
 	if (!isRecord(raw)) return null;
 	const base = defaultReminderSettings();
 	const care = isRecord(raw.care) ? raw.care : {};
+	const quiet = isRecord(raw.quiet) ? raw.quiet : {};
 	const water = isRecord(raw.water) ? raw.water : {};
 	return {
 		id: "settings",
+		quiet: {
+			on: asBoolean(quiet.on, false),
+			from: clock(quiet.from, base.quiet.from),
+			to: clock(quiet.to, base.quiet.to),
+		},
 		exact: asBoolean(raw.exact, base.exact),
 		followUps: asBoolean(raw.followUps, base.followUps),
 		followUpMinutes: choice(raw.followUpMinutes, FOLLOW_UP_CHOICES, base.followUpMinutes),

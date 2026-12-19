@@ -214,6 +214,8 @@ export function AgendaRow({
 				<PoText variant="meta13" tone="textTertiary">
 					{item.activity ? `${item.activity.state} · ` : ""}
 					{item.detail || MODULE_LABELS[item.module]}
+					{item.preparation ? ` · ${item.preparation} min before` : ""}
+					{item.recovery ? ` · ${item.recovery} min after` : ""}
 				</PoText>
 			</View>
 			{item.done ? <Icon name="Line/Check" size={16} color={colors.statusSuccess} /> : null}

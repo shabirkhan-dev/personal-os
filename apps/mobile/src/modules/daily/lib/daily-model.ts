@@ -82,6 +82,9 @@ export type SleepLog = { id: string; bedAt: string; wakeAt: string };
 
 export const PRIORITIES = ["Essential", "Important", "Optional"] as const;
 export type Block = {
+	after?: string;
+	preparation?: number;
+	recovery?: number;
 	fixed?: boolean;
 	priority?: (typeof PRIORITIES)[number];
 	minimumLength?: number;
@@ -251,6 +254,13 @@ function parseBlock(raw: unknown): Block | null {
 		id,
 		minutes: minute(raw.minutes, 9 * 60),
 		fixed: asBoolean(raw.fixed, false),
+		...(asString(raw.after, "") ? { after: asString(raw.after, "") } : {}),
+		...(asNumber(raw.preparation, 0) > 0
+			? { preparation: Math.min(180, Math.round(asNumber(raw.preparation, 0))) }
+			: {}),
+		...(asNumber(raw.recovery, 0) > 0
+			? { recovery: Math.min(180, Math.round(asNumber(raw.recovery, 0))) }
+			: {}),
 		priority: oneOf(raw.priority, PRIORITIES, "Important"),
 		...(typeof raw.minimumLength === "number"
 			? { minimumLength: Math.max(1, Math.min(600, Math.round(raw.minimumLength))) }

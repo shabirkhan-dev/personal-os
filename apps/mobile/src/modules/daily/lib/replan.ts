@@ -1,3 +1,4 @@
+import { ordered, reservedStart, reservedEnd } from "./constraints";
 import { clockOf } from "@/modules/home/lib/module-day";
 import { fixedTime, protectedTime } from "./activity";
 import { type AgendaItem, freeGaps, MODULE_LABELS } from "./daily-math";
@@ -21,7 +22,7 @@ export function reconcilePlan(saved: readonly Block[], live: readonly Block[], n
 const rank = (item: Block) => PRIORITIES.indexOf(item.priority ?? "Important");
 const duration = (item: Block) => item.length || 15;
 const overlaps = (a: Block, b: Block) =>
-	a.minutes < b.minutes + duration(b) && b.minutes < a.minutes + duration(a);
+	reservedStart(a) < reservedEnd(b) && reservedStart(b) < reservedEnd(a);
 export function collisions(items: readonly Block[], appointments: readonly Block[]) {
 	const notes: string[] = [];
 	for (const [i, item] of items.entries()) {
@@ -31,7 +32,7 @@ export function collisions(items: readonly Block[], appointments: readonly Block
 		);
 		if (clash)
 			notes.push(
-				`${item.title} overlaps ${clash.title} at ${clockOf(Math.max(item.minutes, clash.minutes))}.`,
+				`${item.title} overlaps ${clash.title} at ${clockOf(Math.max(reservedStart(item), reservedStart(clash)))}.`,
 			);
 		if (item.deadline !== undefined && item.minutes + duration(item) > item.deadline)
 			notes.push(`${item.title} ends after its deadline.`);
@@ -74,17 +75,35 @@ export function propose(
 		(a, b) =>
 			rank(a) - rank(b) || (a.deadline ?? 1440) - (b.deadline ?? 1440) || a.minutes - b.minutes,
 	);
-	for (const item of movable) {
+	const { result, blocked } = ordered(movable);
+	for (const item of blocked) {
+		occupied.push(item);
+		unresolved.push(`Check the circular order for ${item.title}.`);
+	}
+	for (const item of result) {
+		const parent = item.after ? byId.get(item.after) : undefined;
+		if (item.after && (!parent || parent.activity?.state === "skipped")) {
+			unresolved.push(`${item.title} needs a missing or skipped task. Review its order.`);
+			occupied.push(item);
+			continue;
+		}
+		const ready = parent && !parent.done ? reservedEnd(replacements.get(parent.id) ?? parent) : 0;
+		const before = item.preparation ?? 0;
+		const after = item.recovery ?? 0;
+		const limit = occupied
+			.filter((other) => other.after === item.id)
+			.reduce((end, other) => Math.min(end, reservedStart(other)), 1440);
+
 		const minimum = Math.min(duration(item), item.minimumLength ?? duration(item));
 		const desired =
 			mode === "Low energy" || (mode === "Busy" && item.priority !== "Essential")
 				? minimum
 				: duration(item);
 		const earliest = only ? Math.max(now, item.minutes) + 15 : Math.max(now, item.minutes);
-		const start = Math.ceil(earliest / 5) * 5;
+		const start = Math.ceil(Math.max(earliest, Math.max(now, ready) + before) / 5) * 5;
 		const gaps = freeGaps(occupied, settings, 1).map((gap) => ({
-			from: Math.max(start, gap.from),
-			to: Math.min(gap.to, item.deadline ?? 1440),
+			from: Math.max(start, gap.from + before),
+			to: Math.min(Math.min(limit, gap.to) - after, item.deadline ?? 1440),
 		}));
 		const slot =
 			gaps.find((gap) => gap.to - gap.from >= desired) ??
@@ -117,13 +136,16 @@ export function propose(
 	const held = movable.filter((item) => !replacements.has(item.id));
 	for (const original of held) {
 		for (const [id, next] of replacements) {
-			if (!overlaps(original, next)) continue;
+			const invalidOrder =
+				(original.after === next.id && reservedEnd(next) > reservedStart(original)) ||
+				(next.after === original.id && reservedEnd(original) > reservedStart(next));
+			if (!overlaps(original, next) && !invalidOrder) continue;
 			const prior = movable.find((item) => item.id === id);
 			if (!prior) continue;
 			held.push(prior);
 			replacements.delete(id);
 			changes.delete(id);
-			unresolved.push(`${prior.title} would overlap ${original.title}. Kept its original time.`);
+			unresolved.push(`${prior.title} conflicts with ${original.title}. Kept its original time.`);
 		}
 	}
 	return {

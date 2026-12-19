@@ -31,11 +31,11 @@
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install"
   },
   "devDependencies": {
-    "lefthook": "2.3.1",
+    "lefthook": "2.3.3",
     "lightningcss": "1.33.0",
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
-    "turbo": "^2.11.13"
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "turbo": "^2.11.16"
   },
   "ignoreScripts": [
     "sharp",

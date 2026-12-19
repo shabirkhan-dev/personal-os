@@ -1,6 +1,7 @@
+import { reconcilePlan } from "../lib/replan";
 import { useMemo } from "react";
 import { useCollection } from "@/lib/db/collection";
-import { dayKey } from "@/lib/day";
+import { dayKey, addDays } from "@/lib/day";
 import { useNow } from "@/lib/use-now";
 import { useCareDay } from "@/modules/care";
 import { useCareerDay } from "@/modules/career";
@@ -81,8 +82,13 @@ export function useDailyToday() {
 	const view = useMemo(() => {
 		const log = data.logs.find((item) => item.id === today) ?? null;
 		const saved = data.plans.find((plan) => plan.id === today) ?? null;
-		const blocks = saved?.blocks ?? draftPlan(sources, data.settings);
-		const agenda = withDone(blocks, sources);
+		const yesterday = dayKey(addDays(now, -1));
+		const carry = data.logs.find((entry) => entry.id === yesterday)?.carry ?? [];
+		const live = [...draftPlan(sources, data.settings), ...carry].sort(
+			(a, b) => a.minutes - b.minutes,
+		);
+		const blocks = saved ? reconcilePlan(saved.blocks, live, minutesOf(now)) : live;
+		const agenda = withDone(blocks, sources, log?.activities);
 		const minimum = data.settings.minimum;
 		const kept = keptToday(minimum, sources, log);
 		const logs = [
@@ -92,8 +98,9 @@ export function useDailyToday() {
 		return {
 			log,
 			saved,
+			blocks,
 			agenda,
-			current: rightNow(agenda, minutesOf(now), log?.later ?? []),
+			current: rightNow(agenda, minutesOf(now), saved ? [] : (log?.later ?? [])),
 			kept,
 			total: minimum.length,
 			streak: streak(logs, now),

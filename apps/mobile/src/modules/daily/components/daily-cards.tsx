@@ -58,7 +58,7 @@ export function CardHead({
 	);
 }
 
-/** What's on now, or next: one compact row with the time, the block and Start or Later. */
+/** What's on now, or next: one compact row with the time, the block and Open or Later. */
 export function UpNextCard({
 	now,
 	detail,
@@ -68,7 +68,7 @@ export function UpNextCard({
 	now: RightNow;
 	detail: string;
 	onStart: () => void;
-	onLater: () => void;
+	onLater: (() => void) | null;
 }) {
 	const { colors } = usePoTheme();
 	return (
@@ -91,8 +91,8 @@ export function UpNextCard({
 				</View>
 			</View>
 			<View style={styles.row}>
-				<SmallButton label={now.state === "now" ? "Start" : "Open"} primary onPress={onStart} />
-				<SmallButton label="Later" onPress={onLater} />
+				<SmallButton label="Open" primary onPress={onStart} />
+				{onLater ? <SmallButton label="Later" onPress={onLater} /> : null}
 				{now.next ? (
 					<PoText variant="meta13" tone="textTertiary" numberOfLines={1} style={styles.flex}>
 						{`Then ${now.next.title} at ${clockOf(now.next.minutes)}`}
@@ -212,6 +212,7 @@ export function AgendaRow({
 					{item.title}
 				</PoText>
 				<PoText variant="meta13" tone="textTertiary">
+					{item.activity ? `${item.activity.state} · ` : ""}
 					{item.detail || MODULE_LABELS[item.module]}
 				</PoText>
 			</View>

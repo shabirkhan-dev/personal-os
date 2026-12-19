@@ -1,0 +1,49 @@
+# Personal OS module progress
+
+Baseline is main at ed32a56, after PRs #116–132. Earlier features are the starting point. Each row describes an outcome to verify before closing that module. Work proceeds in order. Mark delivery separately from local validation and device testing.
+
+| Order | Module | Acceptance scenario | State |
+|---|---|---|---|
+| 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | In progress · pos-84 |
+| 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Next |
+| 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Queued |
+| 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
+| 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Queued |
+| 06 | Wishlist | Compare affordability against committed expenses and savings goals | Queued |
+| 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Queued |
+| 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Queued |
+| 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Queued |
+| 10 | Care | Adjust routines for product availability and reported reactions | Queued |
+| 11 | Faith | Respect individual practice, travel and local time changes | Queued |
+| 12 | Career | Connect skill gaps and application stages to interview prep and follow-ups | Queued |
+| 13 | Fashion | Suggest available outfits using weather, occasion and preferences | Queued |
+| 14 | Review | Explain trends with evidence and turn one chosen change into a plan | Queued |
+| 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Queued |
+| 16 | Search | Answer historical queries with date filters and links to source records | Queued |
+| 17 | Templates | Preview, customize and safely reapply plans without duplicates | Queued |
+| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Queued |
+| 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Queued |
+
+## Completion checks
+
+- Verify ordinary use, changes of plan, incomplete input, offline persistence, undo and migration from existing data.
+- Check cross-module updates, disabled modules, accessibility, loading and failure states.
+- Record tests, review link, outstanding limitations and real-device results. Keep the current item active until verified.
+
+## Daily Life
+
+Audit found that Later only hid an ID, manual blocks did not appear in Now, custom blocks opened Sleep, personal event duration was lost, and Regenerate deleted the saved plan before acceptance.
+
+### pos-84 · Adaptive planning and activity recovery
+
+- Implemented Catch up, Busy, Low energy and targeted Later previews. Fixed commitments, personal event duration, priorities, minimum lengths and deadlines constrain placement. Unplaced work stays visible. Refresh keeps existing work. Undo covers the last draft edit.
+- Implemented separate plan timers, pause and resume, partial work, skip reasons, completion and reopen. Timed personal events appear in Now. Closing the day compares measured time with estimates and lets you select personal work for tomorrow. After three measured completions the editor offers the median duration.
+- Local evidence includes 423 passing mobile and domain tests, 11 new cases, workspace type checks, lint and architecture checks. Restart coverage here is a serialization test. Device restart, offline sync and screen reader checks remain open.
+- Next in Daily Life are saved-plan recovery, recurring personal routines, dependencies, travel and recovery buffers, additional modes, and review of suggestions. Home follows Daily Life.
+
+### Device verification queue
+
+1. Upgrade with a saved plan, open while offline, start late and preview around a calendar appointment and prayer. Cancel, apply, undo and save. Confirm the appointment and prayer stay unchanged.
+2. Start a personal task, kill and reopen the app, pause, resume and finish. Check elapsed time and reopen. Verify an action on a linked block leaves the original module untouched.
+3. Close the day with one unfinished task selected. Check tomorrow for exactly one copy. Reconnect, sync and check a second device.
+4. Repeat with large text and a screen reader. Check sheet scrolling, focus, labels, button reachability and errors.

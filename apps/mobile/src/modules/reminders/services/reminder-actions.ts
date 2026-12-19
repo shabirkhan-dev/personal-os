@@ -1,3 +1,5 @@
+import { getRecordStore } from "@/lib/db/database";
+import { handleOnce, doseDay, staleDose } from "../lib/reconciliation";
 import * as Notifications from "expo-notifications";
 import { listItems } from "@/lib/db/collection";
 import { addWater } from "@/modules/food/data/food-actions";
@@ -15,7 +17,6 @@ import { snoozeReminder } from "./reminder-engine";
  */
 
 const GLASS_ML = 250;
-const handled = new Set<string>();
 
 const asNumber = (value: unknown): number | null =>
 	typeof value === "number" ? value : typeof value === "string" && value ? Number(value) : null;
@@ -29,28 +30,25 @@ export async function handleReminderAction(
 	if (!["snooze", "taken", "glass"].includes(action)) return false;
 	const request = response.notification.request;
 	const key = `${request.identifier}:${response.notification.date}:${action}`;
-	if (handled.has(key)) return true;
-	handled.add(key);
 
 	const data = request.content.data ?? {};
-	try {
+	await handleOnce(await getRecordStore(), key, async () => {
 		if (action === "snooze") {
 			const settings = await loadReminderSettings();
-			await snoozeReminder(request, settings.snoozeMinutes);
+			await snoozeReminder(request, settings.snoozeMinutes, response.notification.date);
 		} else if (action === "taken") {
-			await markTaken(String(data.medicineId ?? ""), data.day, asNumber(data.minutes));
+			await markTaken(
+				String(data.medicineId ?? ""),
+				doseDay(data.day, response.notification.date),
+				asNumber(data.minutes),
+			);
 		} else {
 			await addWater(GLASS_ML);
 		}
-	} catch (error) {
-		handled.delete(key);
-		console.error(`[reminders] the ${action} button failed`, error);
-		throw error;
-	} finally {
-		await Notifications.dismissNotificationAsync(request.identifier).catch((error: unknown) =>
-			console.warn("[reminders] could not clear the notification", error),
-		);
-	}
+	});
+	await Notifications.dismissNotificationAsync(request.identifier).catch((error: unknown) =>
+		console.warn("[reminders] could not clear the notification", error),
+	);
 	return true;
 }
 
@@ -59,7 +57,8 @@ async function markTaken(medicineId: string, day: unknown, minutes: number | nul
 	const medicine = medicines.find((item) => item.id === medicineId);
 	if (!medicine || minutes === null) return;
 	const dayKey = typeof day === "string" && day ? day : dayKeyOf(new Date());
-	await markDose(medicine, dayKey, minutes, "taken");
+	if (!staleDose({ medicineId, day: dayKey, minutes }, medicines, await listItems(healthDoses)))
+		await markDose(medicine, dayKey, minutes, "taken");
 	// The follow-up for this dose goes once the dose is marked.
 	await scheduleMedicineReminders(medicines, await listItems(healthDoses));
 }

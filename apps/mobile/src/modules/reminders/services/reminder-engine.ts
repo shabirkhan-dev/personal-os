@@ -1,3 +1,5 @@
+import { reconcile, scheduleVersion, doseDay, staleDose } from "../lib/reconciliation";
+import type { TakenDose } from "../lib/reminder-plan";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { prepareNotifications } from "@/modules/onboarding/services/reminders.service";
@@ -168,16 +170,7 @@ export function content(
 }
 
 const queues = new Map<ReminderGroup, Promise<unknown>>();
-const lastPlans = new Map<ReminderGroup, string>();
-
-function signature(plans: readonly Planned[], exact: boolean, snooze: number): string {
-	return JSON.stringify([
-		exact,
-		snooze,
-		plans.map((plan) => [plan.id, plan.title, plan.body, JSON.stringify(plan.when), plan.url]),
-	]);
-}
-
+const refresh = new Set<ReminderGroup>();
 /**
  * Replaces a group's scheduled reminders with `plans`. Returns how many are scheduled (0 without
  * notification permission). Runs after any earlier sync of the same group.
@@ -195,65 +188,79 @@ export function syncGroup(group: ReminderGroup, plans: readonly Planned[]): Prom
 
 async function replaceGroup(group: ReminderGroup, all: readonly Planned[]): Promise<number> {
 	const settings = await loadReminderSettings();
-	const audible = all.filter((plan) => allowedDuringQuietHours(plan, settings.quiet));
+	const audible = all.filter(
+		(plan) =>
+			(!("at" in plan.when) || plan.when.at.getTime() > Date.now()) &&
+			allowedDuringQuietHours(plan, settings.quiet),
+	);
 	const plans = Platform.OS === "ios" ? withinBudget(audible, IOS_BUDGET[group]) : audible;
-	const key = signature(plans, settings.exact, settings.snoozeMinutes);
+
 	const { granted } = await Notifications.getPermissionsAsync();
-	if (granted && lastPlans.get(group) === key) return plans.length;
 
 	await prepareNotifications();
 	await ensureCategories(settings.snoozeMinutes);
 	await ensureChannel(group);
 	const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-	await Promise.all(
-		scheduled
-			.filter((request) => request.content.data?.kind === kindOf(group))
-			.map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier)),
+	const { remove, write } = reconcile(
+		kindOf(group),
+		granted ? plans : [],
+		scheduled,
+		settings.exact,
+		settings.snoozeMinutes,
+		refresh.has(group),
 	);
-	if (!granted) {
-		lastPlans.delete(group);
-		return 0;
-	}
+	await Promise.all(remove.map((id) => Notifications.cancelScheduledNotificationAsync(id)));
+	if (!granted) return 0;
 	const channelId = CHANNELS[group].id;
 	await Promise.all(
-		plans.map((plan) => {
+		write.map((plan) => {
 			const delivery = settings.exact && plan.critical ? "alarmClock" : "bestEffort";
 			return Notifications.scheduleNotificationAsync({
 				identifier: `${kindOf(group)}.${plan.id}`,
-				content: content(group, plan),
+				content: {
+					...content(group, plan),
+					data: {
+						...content(group, plan).data,
+						version: scheduleVersion(plan, settings.exact, settings.snoozeMinutes),
+					},
+				},
 				trigger: trigger(plan, channelId, delivery),
 			});
 		}),
 	);
-	lastPlans.set(group, key);
+	refresh.delete(group);
 	return plans.length;
 }
 
 /** Forgets what was scheduled, so the next sync of every group writes its plan again. */
 export function forgetPlans(): void {
-	lastPlans.clear();
+	for (const group of Object.keys(CHANNELS)) refresh.add(group as ReminderGroup);
 }
 
 /** Cancels one reminder of a group (a follow-up once its dose is marked). */
 export async function cancelReminder(group: ReminderGroup, id: string): Promise<void> {
 	if (Platform.OS === "web") return;
 	await Notifications.cancelScheduledNotificationAsync(`${kindOf(group)}.${id}`);
-	lastPlans.delete(group);
+	refresh.add(group);
 }
 
 /** The same reminder again in `minutes`, as an alarm when exact timing is on. */
 export async function snoozeReminder(
 	request: Notifications.NotificationRequest,
 	minutes: number,
+	delivered = Date.now(),
 ): Promise<void> {
 	const settings = await loadReminderSettings();
 	await prepareNotifications();
 	await ensureChannel("snooze");
 	const data = request.content.data ?? {};
 	const at = new Date(Date.now() + minutes * 60_000);
+	const origin = typeof data.snoozedFrom === "string" ? data.snoozedFrom : (data.kind ?? null);
+	const root = typeof data.originalId === "string" ? data.originalId : request.identifier;
+	const day = doseDay(data.day, delivered);
 	const delivery = settings.exact ? "alarmClock" : "bestEffort";
 	await Notifications.scheduleNotificationAsync({
-		identifier: `${kindOf("snooze")}.${request.identifier}.${at.getTime()}`,
+		identifier: `${kindOf("snooze")}.${root}.${day}`,
 		content: {
 			title: request.content.title ?? "Reminder",
 			body: request.content.body ?? "",
@@ -261,7 +268,7 @@ export async function snoozeReminder(
 			...(request.content.categoryIdentifier
 				? { categoryIdentifier: request.content.categoryIdentifier }
 				: {}),
-			data: { ...data, kind: kindOf("snooze"), snoozedFrom: data.kind ?? null },
+			data: { ...data, kind: kindOf("snooze"), snoozedFrom: origin, originalId: root, day },
 		},
 		trigger: {
 			type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -326,4 +333,24 @@ export async function upcomingReminders(limit = 8): Promise<{ total: number; nex
 		.toSorted((a, b) => a.at.getTime() - b.at.getTime())
 		.slice(0, limit);
 	return { total: ours.length, next };
+}
+
+export async function clearStaleDoseSnoozes(
+	medicines: readonly { id: string; active: boolean; times: readonly number[] }[],
+	marked: readonly TakenDose[],
+) {
+	if (Platform.OS === "web") return;
+	const requests = await Notifications.getAllScheduledNotificationsAsync();
+	await Promise.all(
+		requests
+			.filter(({ content }) => {
+				const data = content.data;
+				return (
+					data?.kind === kindOf("snooze") &&
+					data.group === "medicine" &&
+					staleDose(data, medicines, marked)
+				);
+			})
+			.map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier)),
+	);
 }

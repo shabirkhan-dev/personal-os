@@ -7,8 +7,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | Implemented · PR and device review pending |
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Implemented · review pending |
 | 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Implemented · review pending |
-| 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Next |
-| 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Queued |
+| 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Implemented · review pending |
+| 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Next |
 | 06 | Wishlist | Compare affordability against committed expenses and savings goals | Queued |
 | 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Queued |
 | 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Queued |
@@ -80,8 +80,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Skip disabled modules, completed work, deferred tasks and unresolved prerequisites. Hide protected finance and health rows when private module locking is enabled. Hidden amounts also suppress finance details in the Overview timeline and calendar card.
 - Local verification passed with 443 tests, workspace type checks, architecture and lint with existing warnings. Four new tests exercise changing rank, privacy, deadlines and removal after completion. Next on device, check that finishing a task reranks Overview, and verify private mode and large text. Calendar follows.
 
-## Calendar · pos-90
+## Calendar · [pos-90](https://github.com/shabirkhan-dev/personal-os/pull/140)
 
 - Single-day personal events support daily, weekday, weekly and monthly repeats with an optional inclusive end date. Skip and restore individual dates. Other edits affect the whole series. Months without the requested day are skipped.
 - Times follow the device unless a zone is chosen. The first occurrence wins during fall-back and missing spring-forward times advance through the gap. Calendar and the assistant share the same rules. The agenda warns about overlaps including travel. Change the start time or skip a date to resolve a conflict. Daily Life reserves the same travel time.
 - Verified 448 mobile and domain tests and 25 AI tests. Workspace type checks, architecture and lint passed with warnings. New tests cover DST, date-line changes, month ends, exceptions, invalid dates and travel. Check device zone changes and the event editor on Android. Overnight splits and moving a single instance independently are outside this version. Next is Reminders.
+
+## Reminders · pos-91
+
+- Compare intended reminders with actual pending requests. Replace changed requests by identifier, restore missing requests and remove obsolete ones while leaving other groups intact. Expired one-offs are not replayed.
+- Durable local receipts retain the last 128 acknowledged notification actions. A failed handler can retry. The receipt and the original action use separate writes, so a crash between them can still permit a replay. Snoozes keep the original delivery day. Completed or removed doses clear stale snoozes. Unexpired late-night follow-ups survive midnight.
+- Verified 452 tests, workspace types, lint and architecture including SQLite reopening and concurrent responses. Device queue includes notification delivery after reboot, background actions, permission changes, exact alarms and iOS pending-request limits. Next is Finance.

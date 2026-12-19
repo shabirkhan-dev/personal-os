@@ -5,7 +5,7 @@ import { dosesOn, type DoseLog, type Medicine } from "./health-model";
 export function doseRecap(medicines: readonly Medicine[], logs: readonly DoseLog[], now: Date) {
 	const today = dayKey(now);
 	const past = Array.from({ length: 7 }, (_, index) => dayKey(addDays(now, -1 - index))).flatMap(
-		(day) => dosesOn(medicines, logs, day, 0, today).map((dose) => ({ ...dose, day })),
+		(day) => dosesOn(medicines, logs, day, 0, today).map((dose) => Object.assign({ day }, dose)),
 	);
 	return {
 		taken: past.filter((row) => row.state === "taken").length,

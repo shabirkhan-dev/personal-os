@@ -10,8 +10,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Implemented · review pending |
 | 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Implemented · review pending |
 | 06 | Wishlist | Compare affordability against committed expenses and savings goals | Implemented · review pending |
-| 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Next |
-| 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Queued |
+| 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Implemented · review pending |
+| 08 | Workout | Resume interrupted sessions and adapt progression to recovery and equipment | Next |
 | 09 | Health | Review a longitudinal medication, symptom, sleep and appointment timeline with provenance | Queued |
 | 10 | Care | Adjust routines for product availability and reported reactions | Queued |
 | 11 | Faith | Respect individual practice, travel and local time changes | Queued |
@@ -98,8 +98,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Cash forecast reserves unpaid bills for 30 days and arrears from this month and last. It excludes future earnings and unrecorded costs. A new total balance resets the split. Reconciliation sets a new opening balance and date.
 - Verified 455 mobile and domain tests, 25 AI tests, workspace type checks, lint and architecture. Test currency input and sync on device. Deploy updated clients and assistant together before sharing new entry kinds with older versions, which may treat unfamiliar kinds as spending. Next is Wishlist.
 
-## Wishlist · pos-93
+## Wishlist · [pos-93](https://github.com/shabirkhan-dev/personal-os/pull/143)
 
 - Compare each option against remaining budget and cash after protecting recorded savings and upcoming bills. Show the gap and time at actual income separately from estimates based on planned pay. Private or disabled Finance hides this comparison.
 - A contribution and its Finance entry now save or reverse in one local transaction. Recheck the current goal and budget before saving. Unlinking a contribution goes through Wishlist. The forecast is advisory. Budget line room and the remaining goal are enforced.
 - Verified 458 mobile and domain tests, 25 AI tests, type checks, lint and architecture. Forced a SQLite write failure, verified rollback and successfully retried. Device sync and concurrent changes from separate devices still need verification. Food follows.
+
+## Food · pos-94
+
+- Preview one day of substitutions from saved recipes. Select the slots to replace, mark pantry ingredients, enter words to avoid and optionally cap the daily recipe cost. Existing ingredient ticks count. A priced plan reserves room for the cheapest remaining choices. Logged and unselected slots stay unchanged.
+- Exclusions are text matches for this preview only. They cannot check allergy safety. Stock reflects presence, not quantity. A cap requires prices. Estimates use planned portions, with one serving for replacements.
+- 461 tests passed with workspace types, lint and architecture. Cases cover cost reservation, unavailable ingredients, unknown prices, pantry matches and logged slots. On device verify the preview, save, and regenerated grocery list. Workout follows.

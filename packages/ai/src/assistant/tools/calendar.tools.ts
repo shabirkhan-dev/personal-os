@@ -61,7 +61,7 @@ async function itemsBetween(ctx: ToolContext, from: string, to: string) {
 		}),
 	);
 	return [
-		...eventItems(events, from, to),
+		...eventItems(events, from, to, ctx.context.timeZone),
 		...billItems(bills, from, to, rupees),
 		...careerItems(localApps, from, to),
 	].toSorted((a, b) => a.date.localeCompare(b.date) || (a.minutes ?? -1) - (b.minutes ?? -1));
@@ -180,7 +180,10 @@ const deleteEvent = defineTool({
 	describe: async (ctx, input) => {
 		const event = await ctx.store.get(EVENTS, input.id, parseEvent);
 		if (!event) throw new ToolError("No event has that id.");
-		return { title: `Delete "${event.title}"`, detail: dayLabel(event.date) };
+		return {
+			title: event.repeat ? `Delete entire series "${event.title}"` : `Delete "${event.title}"`,
+			detail: dayLabel(event.date),
+		};
 	},
 	run: async (ctx, input) => {
 		const event = await ctx.store.get(EVENTS, input.id, parseEvent);

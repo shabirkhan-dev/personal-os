@@ -6,8 +6,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 |---|---|---|---|
 | 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | Implemented · PR and device review pending |
 | 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Implemented · review pending |
-| 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Next |
-| 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
+| 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Implemented · review pending |
+| 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Next |
 | 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Queued |
 | 06 | Wishlist | Compare affordability against committed expenses and savings goals | Queued |
 | 07 | Food | Adapt a meal plan to pantry stock, restrictions, budget and substitutions | Queued |
@@ -74,8 +74,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Verified 439 tests, architecture, workspace types and lint with existing warnings. A SQLite test reopens the record store on the same in-memory database and verifies the running timer, routine, carryover, previous version and pending sync records.
 - Daily Life is ready for phone testing and review. On a device, verify process termination and cross-device sync, plus the checks above. Next implementation is Home.
 
-## Home · pos-89
+## Home · [pos-89](https://github.com/shabirkhan-dev/personal-os/pull/139)
 
 - Show up to three distinct priorities. Urgent health and career items come first, then running, current, deadline-sensitive, interrupted, missed essential and upcoming work. Each row explains the choice. A scheduled row opens its activity controls.
 - Skip disabled modules, completed work, deferred tasks and unresolved prerequisites. Hide protected finance and health rows when private module locking is enabled. Hidden amounts also suppress finance details in the Overview timeline and calendar card.
 - Local verification passed with 443 tests, workspace type checks, architecture and lint with existing warnings. Four new tests exercise changing rank, privacy, deadlines and removal after completion. Next on device, check that finishing a task reranks Overview, and verify private mode and large text. Calendar follows.
+
+## Calendar · pos-90
+
+- Single-day personal events support daily, weekday, weekly and monthly repeats with an optional inclusive end date. Skip and restore individual dates. Other edits affect the whole series. Months without the requested day are skipped.
+- Times follow the device unless a zone is chosen. The first occurrence wins during fall-back and missing spring-forward times advance through the gap. Calendar and the assistant share the same rules. The agenda warns about overlaps including travel. Change the start time or skip a date to resolve a conflict. Daily Life reserves the same travel time.
+- Verified 448 mobile and domain tests and 25 AI tests. Workspace type checks, architecture and lint passed with warnings. New tests cover DST, date-line changes, month ends, exceptions, invalid dates and travel. Check device zone changes and the event editor on Android. Overnight splits and moving a single instance independently are outside this version. Next is Reminders.

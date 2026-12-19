@@ -1,3 +1,4 @@
+import { REPEATS, type Repeat, validZone, validDay } from "../lib/calendar-model";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { showDialog } from "@/components/ui/dialog";
@@ -75,14 +76,21 @@ export function EventSheet({
 	visible,
 	event,
 	day,
+	occurrence,
 	onClose,
 }: {
 	visible: boolean;
 	/** The event being edited; null to add one on `day`. */
 	event: CalendarEvent | null;
 	day: string;
+	occurrence?: string | undefined;
 	onClose: () => void;
 }) {
+	const [repeat, setRepeat] = useState<Repeat | null>(null);
+	const [until, setUntil] = useState("");
+	const [exceptions, setExceptions] = useState<string[]>([]);
+	const [zone, setZone] = useState("");
+	const [travel, setTravel] = useState(0);
 	const [title, setTitle] = useState("");
 	const [date, setDate] = useState(day);
 	const [days, setDays] = useState(1);
@@ -97,6 +105,11 @@ export function EventSheet({
 	// Fresh each time it opens.
 	useEffect(() => {
 		if (!visible) return;
+		setRepeat(event?.repeat ?? null);
+		setUntil(event?.until ?? "");
+		setExceptions(event?.exceptions ?? []);
+		setZone(event?.zone ?? "");
+		setTravel(event?.travel ?? 0);
 		setTitle(event?.title ?? "");
 		setDate(event?.date ?? day);
 		setDays(
@@ -118,10 +131,29 @@ export function EventSheet({
 			setNotice("Give it a title.");
 			return;
 		}
+		if (!allDay && start + length > 1439) {
+			setNotice("Choose a time and length that finish before midnight.");
+			return;
+		}
+		if (days > 1 && (repeat || (!allDay && zone))) {
+			setNotice("Use a single day for repeats or a fixed time zone.");
+			return;
+		}
+		if (!allDay && zone && !validZone(zone)) {
+			setNotice("Choose a valid time zone, such as Asia/Karachi.");
+			return;
+		}
+		if (repeat && until && (!validDay(until) || until < date)) {
+			setNotice("Choose an end date on or after the first day.");
+			return;
+		}
 		setSaving(true);
 		try {
 			await saveEvent({
 				id: event?.id ?? newId(),
+				...(repeat ? { repeat, exceptions, ...(until ? { until } : {}) } : {}),
+				...(!allDay && zone ? { zone } : {}),
+				...(!allDay && travel ? { travel } : {}),
 				title: title.trim(),
 				date,
 				endDate: days > 1 ? shift(date, days - 1) : null,
@@ -143,27 +175,31 @@ export function EventSheet({
 
 	const remove = () => {
 		if (!event) return;
-		showDialog(`Delete ${event.title}?`, "This can't be undone.", [
-			{ text: "Keep", style: "cancel" },
-			{
-				text: "Delete",
-				style: "destructive",
-				onPress: () => {
-					deleteEvent(event.id)
-						.then(onClose)
-						.catch((error: unknown) => {
-							console.error("[calendar] could not delete the event", error);
-							setNotice("Couldn't save on this phone. Try again.");
-						});
+		showDialog(
+			event.repeat ? `Delete the whole ${event.title} series?` : `Delete ${event.title}?`,
+			"This can't be undone.",
+			[
+				{ text: "Keep", style: "cancel" },
+				{
+					text: "Delete",
+					style: "destructive",
+					onPress: () => {
+						deleteEvent(event.id)
+							.then(onClose)
+							.catch((error: unknown) => {
+								console.error("[calendar] could not delete the event", error);
+								setNotice("Couldn't save on this phone. Try again.");
+							});
+					},
 				},
-			},
-		]);
+			],
+		);
 	};
 
 	return (
 		<Sheet
 			visible={visible}
-			title={event ? "Edit event" : "New event"}
+			title={event?.repeat ? "Edit whole series" : event ? "Edit event" : "New event"}
 			onClose={onClose}
 			footer={
 				<View style={styles.footer}>
@@ -248,6 +284,76 @@ export function EventSheet({
 						/>
 					))}
 				</View>
+				<PoText variant="row15">Repeat</PoText>
+				<View style={styles.wrap}>
+					<FilterChip label="Once" selected={!repeat} onPress={() => setRepeat(null)} />
+					{REPEATS.map((value) => (
+						<FilterChip
+							key={value}
+							label={value}
+							selected={repeat === value}
+							onPress={() => setRepeat(value)}
+						/>
+					))}
+				</View>
+				{repeat ? (
+					<>
+						<TextField
+							label="Repeat through (optional)"
+							value={until}
+							placeholder="YYYY-MM-DD"
+							onChangeText={(v) => setUntil(v.trim())}
+						/>
+						{repeat === "Monthly" ? (
+							<PoText variant="meta13">Months without this date are skipped.</PoText>
+						) : null}
+						{occurrence && event?.repeat && !exceptions.includes(occurrence) ? (
+							<PillButton
+								label={`Skip only ${occurrence}`}
+								variant="secondary"
+								onPress={() => setExceptions([...exceptions, occurrence])}
+							/>
+						) : null}
+						{exceptions.map((skip) => (
+							<PillButton
+								key={skip}
+								label={`Restore ${skip}`}
+								variant="secondary"
+								onPress={() => setExceptions(exceptions.filter((d) => d !== skip))}
+							/>
+						))}
+						<PoText variant="meta13">
+							Save to apply skipped dates. Other edits affect the whole series.
+						</PoText>
+					</>
+				) : null}
+				{!allDay ? (
+					<>
+						<Stepper
+							label="Travel before"
+							value={travel + " min"}
+							onLess={() => setTravel(Math.max(0, travel - 5))}
+							onMore={() => setTravel(Math.min(180, travel + 5))}
+						/>
+						<TextField
+							label="Time zone (optional)"
+							value={zone}
+							onChangeText={(v) => setZone(v.trim())}
+							placeholder="Asia/Karachi"
+						/>
+						<View style={styles.wrap}>
+							<FilterChip label="Follow device" selected={!zone} onPress={() => setZone("")} />
+							<FilterChip
+								label="Keep current zone"
+								selected={zone === new Intl.DateTimeFormat().resolvedOptions().timeZone}
+								onPress={() => setZone(new Intl.DateTimeFormat().resolvedOptions().timeZone)}
+							/>
+						</View>
+						<PoText variant="meta13">
+							Enter the start time in the chosen zone. Calendar shows it in your device time.
+						</PoText>
+					</>
+				) : null}
 				<TextField label="Note" value={note} onChangeText={setNote} placeholder="Optional" />
 				{notice ? (
 					<PoText variant="meta13" tone="textDanger">

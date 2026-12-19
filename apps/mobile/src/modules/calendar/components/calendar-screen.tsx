@@ -1,3 +1,4 @@
+import { conflicts } from "../lib/calendar-model";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -248,6 +249,11 @@ export function CalendarScreen() {
 						: `${agenda.length} ${agenda.length === 1 ? "thing" : "things"}`}
 				</PoText>
 			</View>
+			{conflicts(agenda).map((warning, index) => (
+				<PoText key={index} variant="meta13" tone="textWarning">
+					{warning}
+				</PoText>
+			))}
 			{agenda.map((item) => (
 				<ItemRow key={item.id} item={item} onPress={() => openItem(item.link, openEvent)} />
 			))}
@@ -266,6 +272,11 @@ export function CalendarScreen() {
 				visible={editing !== null}
 				event={editing === "new" ? null : editing}
 				day={selected}
+				occurrence={
+					editing && editing !== "new"
+						? agenda.find((row) => row.link.kind === "event" && row.link.id === editing.id)?.origin
+						: undefined
+				}
 				onClose={() => setEditing(null)}
 			/>
 		</ModuleScreen>

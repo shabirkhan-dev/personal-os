@@ -390,7 +390,8 @@ function OverviewBody({
 			key="moment"
 			moment={moment}
 			steps={priorities(moment, modules, status)}
-			status={amountsHidden ? { ...status, finance: "Amounts hidden" } : status}
+			status={status}
+			amountsHidden={amountsHidden}
 			onOpen={onOpen}
 		/>
 	);
@@ -398,7 +399,7 @@ function OverviewBody({
 	const day = (
 		<DailyOverview key="day" onOpen={onOpen} onNotice={setNotice} amountsHidden={amountsHidden} />
 	);
-	const week = <CalendarWeekCard key="week" />;
+	const week = <CalendarWeekCard key="week" amountsHidden={amountsHidden} />;
 	// Daytime leads with what's next (inside the day card); the other parts lead with the moment.
 	const order =
 		moment === "day"

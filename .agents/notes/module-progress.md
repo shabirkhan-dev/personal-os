@@ -5,8 +5,8 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | Order | Module | Acceptance scenario | State |
 |---|---|---|---|
 | 01 | Daily Life | Recover from a late start around real appointments, manage a task, undo and review the result offline | Implemented · PR and device review pending |
-| 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Next |
-| 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Queued |
+| 02 | Home | Show three explainable priorities that change as tasks finish and respect hidden modules | Implemented · review pending |
+| 03 | Calendar | Resolve overlap, travel buffers, exceptions and time zone changes for repeating events | Next |
 | 04 | Reminders | Reconcile rescheduled, snoozed, completed and missed items across a restart | Queued |
 | 05 | Finance | Reconcile accounts, transfers, refunds and cash flow with recurring commitments | Queued |
 | 06 | Wishlist | Compare affordability against committed expenses and savings goals | Queued |
@@ -68,8 +68,14 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Verified 435 mobile and domain tests, workspace type checks, architecture and lint with existing warnings. GitHub CI and Security passed for #133. Later stacked branches need CI against main when retargeted.
 - Feedback and extensions follow in pos-88. Home is second. The public beta workflow builds the earlier main revision and excludes these changes.
 
-### pos-88 · Session review
+### pos-88 · [Session review](https://github.com/shabirkhan-dev/personal-os/pull/138)
 
 - Preview 15 more minutes during a running activity. The extension respects appointments, recovery, deadlines and wind-down. Uncheck inaccurate sessions at day close to exclude them from future estimates without deleting history.
 - Verified 439 tests, architecture, workspace types and lint with existing warnings. A SQLite test reopens the record store on the same in-memory database and verifies the running timer, routine, carryover, previous version and pending sync records.
 - Daily Life is ready for phone testing and review. On a device, verify process termination and cross-device sync, plus the checks above. Next implementation is Home.
+
+## Home · pos-89
+
+- Show up to three distinct priorities. Urgent health and career items come first, then running, current, deadline-sensitive, interrupted, missed essential and upcoming work. Each row explains the choice. A scheduled row opens its activity controls.
+- Skip disabled modules, completed work, deferred tasks and unresolved prerequisites. Hide protected finance and health rows when private module locking is enabled. Hidden amounts also suppress finance details in the Overview timeline and calendar card.
+- Local verification passed with 443 tests, workspace type checks, architecture and lint with existing warnings. Four new tests exercise changing rank, privacy, deadlines and removal after completion. Next on device, check that finishing a task reranks Overview, and verify private mode and large text. Calendar follows.

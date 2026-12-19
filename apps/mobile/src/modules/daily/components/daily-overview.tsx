@@ -1,3 +1,5 @@
+import { useAppLock } from "@/lib/security/app-lock";
+import { visibleModule } from "@/modules/home/lib/live-priorities";
 import { ActivitySheet, later } from "./activity-sheet";
 import { fixedTime } from "../lib/activity";
 import { type AgendaItem, rightNow as findNow } from "../lib/daily-math";
@@ -46,10 +48,18 @@ const EARLIER_SHOWN = 2;
 export function DailyOverview({ onOpen, amountsHidden = false }: DailyOverviewProps) {
 	const { data, sources, now, today, log, agenda, saved, kept, total, streak } = useDailyToday();
 	const { settings } = data;
+	const locked = useAppLock(
+		(state) => !state.hydrated || (state.settings.enabled && state.settings.privateModules),
+	);
+	const visible = (id: PlanModule) =>
+		visibleModule(id, sources.modules, locked) && !(id === "finance" && amountsHidden);
 	const calendar = useCalendar(today, today);
 	const finance = useFinanceSummary();
 	const [selected, setSelected] = useState<{ id: string; day: string } | null>(null);
-	const activity = selected?.day === today ? agenda.find((item) => item.id === selected.id) : null;
+	const activity =
+		selected?.day === today
+			? agenda.find((item) => item.id === selected.id && visible(item.module))
+			: null;
 	const select = (item: AgendaItem) => {
 		if (item.id === "daily-sleep") dailyRoutes.sleep();
 		else setSelected({ id: item.id, day: today });
@@ -87,13 +97,15 @@ export function DailyOverview({ onOpen, amountsHidden = false }: DailyOverviewPr
 				]
 			: []),
 		{ label: "Streak", value: streak === 1 ? "1 day" : `${streak} days` },
-		...(sources.modules.includes("finance")
+		...(visibleModule("finance", sources.modules, locked)
 			? [{ label: "Left to spend", value: money, onPress: () => onOpen("finance") }]
 			: []),
 	];
 
 	const minuteNow = minutesOf(now);
-	const timeline = todayTimeline(agenda, calendar.items, today, calendar.events);
+	const timeline = todayTimeline(agenda, calendar.items, today, calendar.events).filter(
+		(item) => item.link?.kind === "event" || visible(item.module),
+	);
 	const rightNow = findNow(
 		timeline.filter((item) => !item.allDay),
 		minuteNow,

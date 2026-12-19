@@ -1,3 +1,4 @@
+import { useAppLock } from "@/lib/security/app-lock";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -12,7 +13,10 @@ import { EventSheet } from "./event-sheet";
 import { ItemRow, openItem } from "./calendar-screen";
 
 /** Overview's calendar: the next seven days with a dot per module, and what's on the chosen day. */
-export function CalendarWeekCard() {
+export function CalendarWeekCard({ amountsHidden = false }: { amountsHidden?: boolean }) {
+	const locked = useAppLock(
+		(state) => !state.hydrated || (state.settings.enabled && state.settings.privateModules),
+	);
 	const { colors } = usePoTheme();
 	const now = useNow();
 	const today = dayKey(now);
@@ -20,7 +24,10 @@ export function CalendarWeekCard() {
 	const [selected, setSelected] = useState(today);
 	const [editing, setEditing] = useState<CalendarEvent | null>(null);
 	const calendar = useCalendar(days[0] ?? today, days[6] ?? today);
-	const agenda = itemsOn(calendar.items, selected)
+	const visible = calendar.items.filter(
+		(item) => item.source !== "finance" || (!locked && !amountsHidden),
+	);
+	const agenda = itemsOn(visible, selected)
 		.filter((item) => !item.endDate)
 		.slice(0, 4);
 
@@ -43,7 +50,7 @@ export function CalendarWeekCard() {
 					const date = new Date(`${day}T12:00:00`);
 					const sources = [
 						...new Set(
-							itemsOn(calendar.items, day)
+							itemsOn(visible, day)
 								.filter((item) => !item.endDate)
 								.map((item) => item.source),
 						),

@@ -167,3 +167,15 @@ export function withinBudget(plans: readonly Planned[], limit: number): Planned[
 		.toSorted((a, b) => a.when.at.getTime() - b.when.at.getTime());
 	return [...repeating, ...once.slice(0, Math.max(0, limit - repeating.length))];
 }
+
+export function allowedDuringQuietHours(plan: Planned, quiet: ReminderSettings["quiet"]) {
+	const { on, from, to } = quiet;
+	if (!on || from === to || plan.critical) return true;
+	const when = plan.when;
+	const clock = "daily" in when ? when.daily : "weekly" in when ? when.weekly : null;
+	const minute =
+		"at" in when
+			? when.at.getHours() * 60 + when.at.getMinutes()
+			: (clock?.hour ?? 0) * 60 + (clock?.minute ?? 0);
+	return from < to ? minute < from || minute >= to : minute < from && minute >= to;
+}

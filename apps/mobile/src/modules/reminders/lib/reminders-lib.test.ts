@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { nextFire } from "../services/reminder-engine-math";
 import {
+	allowedDuringQuietHours,
 	reviewPlans,
 	carePlans,
 	dayKeyOf,
@@ -143,4 +144,25 @@ describe("weekly review", () => {
 	it("keeps an older saved settings without a review", () => {
 		expect(parseReminderSettings({ exact: false })?.review.on).toBe(false);
 	});
+});
+it("quiet hours cross midnight, allow alarms and end exactly on time", () => {
+	const quiet = { on: true, from: 1320, to: 420 };
+	const plan = {
+		id: "a",
+		title: "a",
+		body: "",
+		critical: false,
+		when: { daily: { hour: 22, minute: 0 } },
+	};
+	expect(allowedDuringQuietHours(plan, quiet)).toBe(false);
+	expect(allowedDuringQuietHours({ ...plan, critical: true }, quiet)).toBe(true);
+	expect(allowedDuringQuietHours({ ...plan, when: { at: new Date(2026, 1, 1, 7) } }, quiet)).toBe(
+		true,
+	);
+	expect(
+		allowedDuringQuietHours(
+			{ ...plan, when: { weekly: { weekday: 1, hour: 2, minute: 0 } } },
+			quiet,
+		),
+	).toBe(false);
 });

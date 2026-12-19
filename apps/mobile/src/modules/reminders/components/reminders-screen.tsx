@@ -33,6 +33,7 @@ import {
 	forgetPlans,
 	resetCategories,
 	sendTestReminder,
+	snoozeReminder,
 	type Upcoming,
 	upcomingReminders,
 } from "../services/reminder-engine";
@@ -86,13 +87,27 @@ export function RemindersScreen() {
 		total: 0,
 		next: [],
 	});
+	const [delivered, setDelivered] = useState<Notifications.Notification[]>([]);
+	const [snoozing, setSnoozing] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 
 	const refresh = useCallback(() => {
 		readHealth()
 			.then(setHealth)
 			.catch((error: unknown) => console.warn("[reminders] could not read permissions", error));
-		upcomingReminders(5)
+		if (Platform.OS !== "web")
+			Notifications.getPresentedNotificationsAsync()
+				.then((items) =>
+					setDelivered(
+						items
+							.filter((item) =>
+								String(item.request.content.data?.kind ?? "").startsWith("personal-os."),
+							)
+							.sort((a, b) => b.date - a.date),
+					),
+				)
+				.catch(() => setDelivered([]));
+		upcomingReminders(12)
 			.then(setUpcoming)
 			.catch((error: unknown) => console.warn("[reminders] could not list reminders", error));
 	}, []);
@@ -233,6 +248,35 @@ export function RemindersScreen() {
 				</>
 			) : null}
 
+			{delivered.length > 0 ? (
+				<>
+					<SectionLabel>Still in your notification tray</SectionLabel>
+					{delivered.map(({ request, date }) => (
+						<View
+							key={request.identifier}
+							style={[styles.card, { backgroundColor: colors.bgSurface }]}
+						>
+							<PoText variant="row15">{request.content.title ?? "Reminder"}</PoText>
+							<PoText variant="meta13" tone="textSecondary">
+								{new Date(date).toLocaleString()}
+							</PoText>
+							<PillButton
+								label={`Snooze ${settings.snoozeMinutes} min`}
+								disabled={snoozing}
+								variant="secondary"
+								onPress={() => {
+									setSnoozing(true);
+									snoozeReminder(request, settings.snoozeMinutes)
+										.then(() => Notifications.dismissNotificationAsync(request.identifier))
+										.then(refresh)
+										.catch(() => setNotice("Could not finish snoozing. Check upcoming reminders."))
+										.finally(() => setSnoozing(false));
+								}}
+							/>
+						</View>
+					))}
+				</>
+			) : null}
 			{upcoming.next.length > 0 ? (
 				<>
 					<SectionLabel>Coming up</SectionLabel>
@@ -251,6 +295,34 @@ export function RemindersScreen() {
 				</>
 			) : null}
 
+			<SectionLabel>Quiet hours</SectionLabel>
+			<View style={[styles.card, { backgroundColor: colors.bgSurface }]}>
+				<ToggleRow
+					title="Pause noncritical reminders"
+					meta="Skip routine nudges during these hours. Alarms, medicines, prayer and manual snoozes still arrive."
+					value={settings.quiet.on}
+					onChange={(on) => update({ quiet: { ...settings.quiet, on } })}
+				/>
+				{settings.quiet.on ? (
+					<>
+						<TimeStepper
+							label="From"
+							minutes={settings.quiet.from}
+							onChange={(from) => update({ quiet: { ...settings.quiet, from } })}
+						/>
+						<TimeStepper
+							label="Until"
+							minutes={settings.quiet.to}
+							onChange={(to) => update({ quiet: { ...settings.quiet, to } })}
+						/>
+						{settings.quiet.from === settings.quiet.to ? (
+							<PoText variant="meta13" tone="textWarning">
+								Choose different times to pause reminders.
+							</PoText>
+						) : null}
+					</>
+				) : null}
+			</View>
 			<SectionLabel>Care routines</SectionLabel>
 			<View style={[styles.card, { backgroundColor: colors.bgSurface }]}>
 				{hasRoutine ? null : (

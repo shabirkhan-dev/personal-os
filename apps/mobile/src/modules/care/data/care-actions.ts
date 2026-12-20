@@ -1,3 +1,4 @@
+import { restocked } from "../lib/care-model";
 import { listItems, removeItem, saveItem } from "@/lib/db/collection";
 import { dayKey, newId } from "@/lib/day";
 import { deleteJson, readJson } from "@/lib/storage/json-file";
@@ -161,7 +162,7 @@ export async function saveProduct(
 
 /** A new bottle: the supply starts again today. */
 export function restock(product: Product, now = new Date()): Promise<void> {
-	return saveItem(careProducts, { ...product, openedOn: dayKey(now) });
+	return saveItem(careProducts, restocked(product, dayKey(now)));
 }
 
 export function deleteProduct(product: Product): Promise<void> {

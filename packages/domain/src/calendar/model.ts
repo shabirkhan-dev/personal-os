@@ -1,3 +1,4 @@
+import { occurrences, REPEATS, type Repeat, validDay, validZone } from "./series";
 import type { ColorTokens } from "@personal-os/tokens";
 import { addDays, dayKey } from "../dates";
 import { asString, isRecord, oneOf } from "../parse";
@@ -44,6 +45,9 @@ export type ItemLink =
 	| { kind: "event"; id: string };
 
 export type CalendarItem = {
+	origin?: string;
+	duration?: number;
+	travel?: number;
 	id: string;
 	source: Source;
 	/** "YYYY-MM-DD"; a range ends on `endDate`. */
@@ -59,6 +63,11 @@ export type CalendarItem = {
 };
 
 export type CalendarEvent = {
+	repeat?: Repeat;
+	until?: string;
+	exceptions?: string[];
+	zone?: string;
+	travel?: number;
 	id: string;
 	title: string;
 	date: string;
@@ -71,11 +80,10 @@ export type CalendarEvent = {
 	createdAt: string;
 };
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const asDay = (value: unknown) => (typeof value === "string" && DAY.test(value) ? value : null);
+const asDay = (value: unknown) => (validDay(value) ? value : null);
 const minuteOrNull = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 1440
-		? Math.round(value)
+		? Math.min(1439, Math.round(value))
 		: null;
 
 export function parseEvent(raw: unknown): CalendarEvent | null {
@@ -87,9 +95,24 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
 	const endDate = asDay(raw.endDate);
 	const start = minuteOrNull(raw.start);
 	const end = start === null ? null : minuteOrNull(raw.end);
+	const repeat = endDate && endDate > date ? undefined : REPEATS.find((r) => r === raw.repeat);
+	const travel = minuteOrNull(raw.travel);
 	return {
 		id,
 		title,
+		...(repeat
+			? {
+					repeat,
+					...(validDay(raw.until) && raw.until >= date ? { until: raw.until } : {}),
+					exceptions: Array.isArray(raw.exceptions)
+						? [...new Set(raw.exceptions.filter(validDay))]
+						: [],
+				}
+			: {}),
+		...(start !== null && validZone(raw.zone) && !(endDate && endDate > date)
+			? { zone: raw.zone }
+			: {}),
+		...(start !== null && travel ? { travel: Math.min(180, travel) } : {}),
 		date,
 		endDate: endDate && endDate > date ? endDate : null,
 		start,
@@ -148,24 +171,10 @@ export function eventItems(
 	events: readonly CalendarEvent[],
 	from: string,
 	to: string,
+	viewer = Intl.DateTimeFormat().resolvedOptions().timeZone,
 ): CalendarItem[] {
-	const items: CalendarItem[] = [];
-	for (const event of events) {
-		if (event.date > to || (event.endDate ?? event.date) < from) continue;
-		const item: CalendarItem = {
-			id: `event-${event.id}`,
-			source: "personal",
-			date: event.date,
-			title: event.title,
-			detail: event.note,
-			tone: event.tone,
-			link: { kind: "event", id: event.id },
-		};
-		if (event.endDate) item.endDate = event.endDate;
-		if (event.start !== null) item.minutes = event.start;
-		items.push(item);
-	}
-	return items;
+	const zone = validZone(viewer) ? viewer : "UTC";
+	return events.flatMap((event) => occurrences(event, from, to, zone));
 }
 
 type BillLike = {
@@ -240,6 +249,7 @@ export function careerItems(
 					source: "career",
 					date,
 					minutes: when.getHours() * 60 + when.getMinutes(),
+					duration: app.interview.minutes,
 					title: `Interview · ${app.company}`,
 					detail: `${app.interview.round} · ${app.role} · ${app.interview.minutes} min`,
 					tone: SOURCE_TONES.career,

@@ -266,7 +266,7 @@ export function RemindersScreen() {
 								variant="secondary"
 								onPress={() => {
 									setSnoozing(true);
-									snoozeReminder(request, settings.snoozeMinutes)
+									snoozeReminder(request, settings.snoozeMinutes, date)
 										.then(() => Notifications.dismissNotificationAsync(request.identifier))
 										.then(refresh)
 										.catch(() => setNotice("Could not finish snoozing. Check upcoming reminders."))

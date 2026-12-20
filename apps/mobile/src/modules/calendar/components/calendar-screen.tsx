@@ -1,3 +1,6 @@
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useRef } from "react";
+import { conflicts } from "../lib/calendar-model";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -101,6 +104,18 @@ export function CalendarScreen() {
 	const from = weeks[0]?.[0] ?? today;
 	const to = weeks.at(-1)?.[6] ?? today;
 	const calendar = useCalendar(from, to);
+	const sourceId = useLocalSearchParams<{ event?: string }>().event;
+	const handled = useRef("");
+	useEffect(() => {
+		if (!sourceId || handled.current === sourceId) return;
+		const match = calendar.events.find((item) => item.id === sourceId);
+		if (!match) return;
+		handled.current = sourceId;
+		const date = new Date(match.date + "T12:00:00");
+		setMonth({ year: date.getFullYear(), month: date.getMonth() });
+		setSelected(match.date);
+		setEditing(match);
+	}, [sourceId, calendar.events]);
 	const visible = calendar.items.filter((item) => !hidden.includes(item.source));
 	const agenda = itemsOn(visible, selected);
 	const title = new Date(month.year, month.month, 1).toLocaleDateString("en-GB", {
@@ -248,6 +263,11 @@ export function CalendarScreen() {
 						: `${agenda.length} ${agenda.length === 1 ? "thing" : "things"}`}
 				</PoText>
 			</View>
+			{conflicts(agenda).map((warning, index) => (
+				<PoText key={index} variant="meta13" tone="textWarning">
+					{warning}
+				</PoText>
+			))}
 			{agenda.map((item) => (
 				<ItemRow key={item.id} item={item} onPress={() => openItem(item.link, openEvent)} />
 			))}
@@ -266,6 +286,11 @@ export function CalendarScreen() {
 				visible={editing !== null}
 				event={editing === "new" ? null : editing}
 				day={selected}
+				occurrence={
+					editing && editing !== "new"
+						? agenda.find((row) => row.link.kind === "event" && row.link.id === editing.id)?.origin
+						: undefined
+				}
 				onClose={() => setEditing(null)}
 			/>
 		</ModuleScreen>

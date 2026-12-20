@@ -4,7 +4,7 @@ import { listItems, removeItem, saveItem } from "@/lib/db/collection";
 import { monthKey, newId } from "@/lib/day";
 import { deleteJson, readJson } from "@/lib/storage/json-file";
 import { asArray, asNumber, asString, isRecord } from "@/lib/storage/parse";
-import { billMonthOf, budgetTotal, monthLimits, roundCents, rupees } from "../lib/finance-math";
+import { billMonthOf, budgetTotal, roundCents } from "../lib/finance-math";
 import {
 	type Bill,
 	type Category,
@@ -251,7 +251,7 @@ export function applySuggestedMinimum(settings: FinanceSettings) {
  * Budget's "Move money": take from one budget line and give to another. This one rewrites the
  * standing limits on purpose: it sits next to "Change limits" on the Budget screen, where the
  * person reshapes their monthly budget, so it holds every month until changed again. Wishlist's
- * Add savings is a one-month transfer instead and never comes through here (see `fundDream`).
+ * Add savings is a one-month transfer instead and never comes through here.
  */
 export function moveMoney(
 	settings: FinanceSettings,
@@ -265,67 +265,6 @@ export function moveMoney(
 		[from]: roundCents(settings.limits[from] - moved),
 		[to]: roundCents(settings.limits[to] + moved),
 	});
-}
-
-/**
- * Wishlist's "Add savings". The money comes from the budget, as a category transfer for this
- * month only: a Dreams entry records `amount` moved from line `from` (so `from` has less left to
- * spend this month, see `monthLimits`) and takes it out of money now, the way cash put in an
- * envelope leaves the wallet. The standing limits are not touched. Returns the entry so the
- * transfer can be undone.
- */
-export async function fundDream(
-	input: { amount: number; from: Category; dream: string },
-	now = new Date(),
-): Promise<Entry> {
-	if (input.from === "dreams") throw new Error("Pick a budget line other than Dreams.");
-	const limits = monthLimits(await currentSettings(), await listItems(financeEntries), now);
-	const amount = roundCents(Math.min(input.amount, limits[input.from]));
-	if (amount <= 0) throw new Error("That budget line has nothing left to move.");
-	const item = entry({
-		kind: "spend",
-		amount,
-		title: `Saved for ${input.dream.trim().slice(0, 60) || "a dream"}`,
-		note: `Wishlist · from ${CATEGORY_SHORT[input.from]}`,
-		category: "dreams",
-		method: "bank",
-		movedFrom: input.from,
-		at: now.toISOString(),
-	});
-	await saveItem(financeEntries, item);
-	return item;
-}
-
-/**
- * Undo a `fundDream`: the entry goes, and with it the month's transfer. Transfers saved before
- * they were kept per month moved the standing limits, so those are moved back here; when the
- * Dreams limit no longer holds the whole amount, nothing changes and the undo fails rather than
- * refund only part of it.
- */
-export async function unfundDream(input: {
-	entryId: string;
-	amount: number;
-	from: Category;
-}): Promise<void> {
-	const item = (await listItems(financeEntries)).find((each) => each.id === input.entryId);
-	if (!item) return;
-	if (item.movedFrom) {
-		await removeItem(financeEntries, item.id);
-		return;
-	}
-	const settings = await currentSettings();
-	if (settings.limits.dreams < roundCents(input.amount)) {
-		throw new Error(
-			`Dreams only has ${rupees(settings.limits.dreams)} of its limit left to put back. Change limits in Finance first.`,
-		);
-	}
-	await removeItem(financeEntries, item.id);
-	await moveMoney(settings, "dreams", input.from, input.amount);
-}
-
-/** The saved settings, read fresh so back-to-back transfers each see the last one's limits. */
-async function currentSettings(): Promise<FinanceSettings> {
-	return (await listItems(financeSettings))[0] ?? defaultSettings();
 }
 
 // --- the old Finance file -----------------------------------------------------------------------
@@ -398,4 +337,14 @@ export async function migrateOldFinance(): Promise<number> {
 	}
 	await deleteJson("finance");
 	return entries.length;
+}
+
+let ledgerWrites: Promise<void> = Promise.resolve();
+export function postAdjustment(make: (entries: Entry[]) => Entry) {
+	const run = ledgerWrites.then(async () => {
+		const entries = await listItems(financeEntries);
+		await saveItem(financeEntries, make(entries));
+	});
+	ledgerWrites = run.catch(() => undefined);
+	return run;
 }

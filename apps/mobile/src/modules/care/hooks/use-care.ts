@@ -1,3 +1,4 @@
+import { availableSteps } from "../lib/care-model";
 import { useEffect, useMemo } from "react";
 import { useCollection } from "@/lib/db/collection";
 import { dayKey } from "@/lib/day";
@@ -43,11 +44,13 @@ export function useCare() {
 			checkInList,
 			areaList,
 		];
+		const allSteps = [...(stepList.data ?? [])].sort((a, b) => a.order - b.order);
 		return {
+			allSteps,
 			loading: queries.some((query) => query.isPending),
 			error: queries.find((query) => query.error)?.error ?? null,
 			settings: settingsList.data?.[0] ?? defaultSettings(),
-			steps: [...(stepList.data ?? [])].sort((a, b) => a.order - b.order),
+			steps: availableSteps(allSteps, productList.data ?? []),
 			products: [...(productList.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
 			habits: [...(habitList.data ?? [])].sort((a, b) => a.order - b.order),
 			days: [...(dayList.data ?? [])].sort((a, b) => a.id.localeCompare(b.id)),

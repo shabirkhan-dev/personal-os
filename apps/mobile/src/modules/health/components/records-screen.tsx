@@ -1,3 +1,4 @@
+import { HealthHistory } from "./health-history";
 import { useEffect, useState } from "react";
 import { Image, Modal, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,6 +38,7 @@ const fromDate = (value: { day: number; month: number; year: number }) =>
 /** Photos of the papers that matter, so they're on your phone when a doctor asks. */
 export function RecordsScreen() {
 	const data = useHealth();
+	const [history, setHistory] = useState(false);
 	const [filter, setFilter] = useState<RecordKind | "all">("all");
 	const [editing, setEditing] = useState<{ record: HealthRecord | null } | null>(null);
 	const [viewing, setViewing] = useState<string | null>(null);
@@ -51,8 +53,14 @@ export function RecordsScreen() {
 				onPress: () => setEditing({ record: null }),
 			}}
 		>
-			<ScreenTitle eyebrow="Prescriptions, reports, scans" title="Records" />
-			{data.loading ? (
+			<ScreenTitle eyebrow="Health" title={history ? "Timeline" : "Records"} />
+			<View style={styles.chips}>
+				<FilterChip label="Documents" selected={!history} onPress={() => setHistory(false)} />
+				<FilterChip label="Timeline" selected={history} onPress={() => setHistory(true)} />
+			</View>
+			{history ? (
+				<HealthHistory data={data} />
+			) : data.loading ? (
 				<SkeletonList count={2} label="your records" />
 			) : data.records.length === 0 ? (
 				<EmptyCard

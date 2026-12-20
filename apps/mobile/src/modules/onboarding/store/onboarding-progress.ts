@@ -49,7 +49,7 @@ export const useOnboardingProgress = create<OnboardingProgress>()((set) => ({
 					return null;
 				});
 				if (draft) {
-					useOnboardingStore.setState(draft.answers);
+					useOnboardingStore.setState({ ...draft.answers, manualModules: draft.manualModules });
 					resumeRoute = draft.route;
 				}
 			}
@@ -63,8 +63,8 @@ export const useOnboardingProgress = create<OnboardingProgress>()((set) => ({
 	markCompleted: async () => {
 		set({ completed: true, resumeRoute: null });
 		try {
-			await SecureStore.setItemAsync(COMPLETED_KEY, "1");
 			await saveAnswers(useOnboardingStore.getState());
+			await SecureStore.setItemAsync(COMPLETED_KEY, "1");
 			await clearDraft();
 		} catch (error) {
 			console.warn("[onboarding] could not save progress", error);
@@ -90,7 +90,7 @@ export const useOnboardingProgress = create<OnboardingProgress>()((set) => ({
 		}
 	},
 	restart: async () => {
-		useOnboardingStore.setState(initialAnswers);
+		useOnboardingStore.setState({ ...initialAnswers, manualModules: false });
 		set({ completed: false, resumeRoute: null });
 		try {
 			await SecureStore.deleteItemAsync(COMPLETED_KEY);

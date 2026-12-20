@@ -42,6 +42,7 @@ export type OnboardingAnswers = {
 };
 
 type OnboardingActions = {
+	manualModules: boolean;
 	set: <K extends keyof OnboardingAnswers>(key: K, value: OnboardingAnswers[K]) => void;
 	/** Adds a goal at the next rank or removes it and closes the gap. */
 	toggleGoal: (goal: GoalId) => void;
@@ -51,8 +52,7 @@ type OnboardingActions = {
 	toggleReminder: (reminder: ReminderId) => void;
 	/** Applies the facts understood from the "Just talk" introduction. */
 	applyIntro: (answers: IntroAnswers) => void;
-	/** Recommended modules from the ranked goals (daily life is always on). */
-	syncModulesWithGoals: () => void;
+
 	complete: () => void;
 	reset: () => void;
 };
@@ -95,20 +95,26 @@ export function modulesForGoals(goals: readonly GoalId[]): ModuleId[] {
 	return modules;
 }
 
+export function toggleRankedGoal(goals: GoalId[], goal: GoalId) {
+	if (goals.includes(goal)) return goals.filter((item) => item !== goal);
+	return goals.length < MAX_GOALS ? [...goals, goal] : goals;
+}
 export const useOnboardingStore = create<OnboardingAnswers & OnboardingActions>()((set, get) => ({
 	...initialAnswers,
-	set: (key, value) => set({ [key]: value } as Pick<OnboardingAnswers, typeof key>),
+	manualModules: false,
+	set: (key, value) =>
+		set({ [key]: value, ...(key === "modules" ? { manualModules: true } : {}) } as Pick<
+			OnboardingAnswers,
+			typeof key
+		>),
 	toggleGoal: (goal) => {
-		const goals = get().goals;
-		if (goals.includes(goal)) {
-			set({ goals: goals.filter((item) => item !== goal) });
-		} else if (goals.length < MAX_GOALS) {
-			set({ goals: [...goals, goal] });
-		}
+		const goals = toggleRankedGoal(get().goals, goal);
+		set({ goals, ...(get().manualModules ? {} : { modules: modulesForGoals(goals) }) });
 	},
 	toggleModule: (moduleId) => {
 		const modules = get().modules;
 		set({
+			manualModules: true,
 			modules: modules.includes(moduleId)
 				? modules.filter((item) => item !== moduleId)
 				: [...modules, moduleId],
@@ -129,10 +135,10 @@ export const useOnboardingStore = create<OnboardingAnswers & OnboardingActions>(
 		set({
 			...answers,
 			path: "talk",
-			...(answers.goals ? { modules: modulesForGoals(answers.goals) } : {}),
+			...(answers.goals && !get().manualModules ? { modules: modulesForGoals(answers.goals) } : {}),
 		});
 	},
-	syncModulesWithGoals: () => set({ modules: modulesForGoals(get().goals) }),
+
 	complete: () => set({ completed: true }),
-	reset: () => set(initialAnswers),
+	reset: () => set({ ...initialAnswers, manualModules: false }),
 }));

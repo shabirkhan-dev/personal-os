@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { addDays, dayKey } from "@/lib/day";
 import { useNow } from "@/lib/use-now";
-import { type DayContext, looksFor } from "../lib/outfits";
+import { type DayContext, type Occasion, looksFor } from "../lib/outfits";
 import { dayParts, type Forecast, isWet } from "../lib/weather";
 import { useFashion } from "./use-fashion";
 import { useWeather } from "./use-weather";
@@ -25,20 +25,21 @@ export function weekContexts(forecast: Forecast | null, date: Date): DayContext[
 }
 
 /** Today's looks, the weather they were picked for and what was already worn today. */
-export function useFashionToday() {
+export function useFashionToday(occasion: Occasion = "Everyday") {
 	const data = useFashion();
 	const weather = useWeather();
 	const now = useNow();
 
 	const today = useMemo(() => {
 		const context = contextFor(weather.forecast, now, now.getHours() >= 17);
+		context.occasion = occasion;
 		const looks = looksFor(data.pieces, data.wears, context, 3);
 		return {
 			context,
 			looks,
 			worn: data.wears.find((wear) => wear.id === context.day) ?? null,
 		};
-	}, [data.pieces, data.wears, weather.forecast, now]);
+	}, [data.pieces, data.wears, weather.forecast, now, occasion]);
 
 	return { data, weather, now, ...today };
 }

@@ -20,7 +20,7 @@ import { FASHION_ASK_JOB, useFashionUi } from "../hooks/fashion-ui-store";
 import { useFashionToday } from "../hooks/use-fashion-today";
 import { colourHeadline, colourStory, daysSinceWorn, idlePieces } from "../lib/fashion-math";
 import type { Wear } from "../lib/fashion-model";
-import { layerAdvice, lookPieceIds, sprays } from "../lib/outfits";
+import { available, type Occasion, layerAdvice, lookPieceIds, sprays } from "../lib/outfits";
 import { parseFashionLine } from "../lib/parse-fashion-line";
 import { feel } from "../lib/weather";
 import { fashionRoutes } from "../navigation";
@@ -38,7 +38,8 @@ type Logged = { quote: string; wear: Wear; previous: Wear | null };
 
 /** Fashion Home: ask bar, today's look for the weather, colour story, closet and wishlist. */
 export function FashionHomeView({ actionRequest }: HomeModuleViewProps) {
-	const { data, weather, now, context, looks, worn } = useFashionToday();
+	const [occasion, setOccasion] = useState<Occasion>("Everyday");
+	const { data, weather, now, context, looks, worn } = useFashionToday(occasion);
 	const { pieces, wears, wishes, settings } = data;
 	const ui = useFashionUi();
 	const ai = useFashionAi();
@@ -147,7 +148,7 @@ export function FashionHomeView({ actionRequest }: HomeModuleViewProps) {
 			try {
 				const answer = await ai.ask({
 					question,
-					wardrobe: pieces.map((piece) => ({
+					wardrobe: pieces.filter(available).map((piece) => ({
 						name: piece.name,
 						category: piece.category,
 						colour: piece.colour,
@@ -283,7 +284,11 @@ export function FashionHomeView({ actionRequest }: HomeModuleViewProps) {
 					answer={ui.answer.answer}
 					followUps={ui.answer.followUps}
 					outfit={ui.answer.outfit
-						.map((name) => pieces.find((piece) => piece.name.toLowerCase() === name.toLowerCase()))
+						.map((name) =>
+							pieces.find(
+								(piece) => available(piece) && piece.name.toLowerCase() === name.toLowerCase(),
+							),
+						)
 						.filter((piece) => piece !== undefined)}
 					onWear={(items) => {
 						void wear(
@@ -298,6 +303,22 @@ export function FashionHomeView({ actionRequest }: HomeModuleViewProps) {
 				/>
 			) : null}
 
+			{!empty && !wornLook ? (
+				<View style={styles.weatherRow}>
+					{(["Everyday", "Work", "Training"] as const).map((item) => (
+						<PillButton
+							key={item}
+							label={item}
+							style={styles.flex}
+							variant={occasion === item ? "primary" : "secondary"}
+							onPress={() => {
+								setOccasion(item);
+								ui.nextLook(1);
+							}}
+						/>
+					))}
+				</View>
+			) : null}
 			{empty ? (
 				<CapsuleCard onOwn={() => fashionRoutes.add()} />
 			) : shown ? (
@@ -326,7 +347,7 @@ export function FashionHomeView({ actionRequest }: HomeModuleViewProps) {
 			) : (
 				<View style={styles.missing}>
 					<PoText variant="body15" tone="textSecondary">
-						Looks need at least one top and one bottom. Add them and today's look appears here.
+						Make a top and bottom available in your wardrobe to see a look.
 					</PoText>
 					<PillButton label="Add a piece" onPress={() => fashionRoutes.add()} />
 				</View>

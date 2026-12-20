@@ -107,7 +107,7 @@ export function shortK(amount: number): string {
 
 /** "– Rs 1,680" for money out, "+ Rs 45,000" for money in. */
 export function signed(entry: Pick<Entry, "kind" | "amount">): string {
-	return `${entry.kind === "income" ? "+" : "–"} ${formatMoney(entry.amount)}`;
+	return `${entry.kind === "transfer" ? "↔" : entry.kind === "spend" ? "–" : "+"} ${formatMoney(entry.amount)}`;
 }
 
 // --- entries ------------------------------------------------------------------------------------
@@ -291,9 +291,13 @@ export function entryLine(entry: Entry, now: Date, withWhen = true): string {
 				? "yesterday"
 				: shortDate(date);
 	const head =
-		entry.kind === "income"
-			? `Income · ${entry.clean ? "halal ✓" : "interest"}`
-			: CATEGORY_SHORT[entry.category];
+		entry.kind === "transfer"
+			? "Transfer"
+			: entry.kind === "refund"
+				? "Refund"
+				: entry.kind === "income"
+					? `Income · ${entry.clean ? "halal ✓" : "interest"}`
+					: CATEGORY_SHORT[entry.category];
 	return [head, entry.note, withWhen ? when : ""].filter(Boolean).join(" · ");
 }
 

@@ -61,7 +61,9 @@ export const METHOD_LABELS: Record<Method, string> = {
 
 export type Entry = {
 	id: string;
-	kind: "spend" | "income";
+	kind: "spend" | "income" | "transfer" | "refund";
+	destination?: Method;
+	refundOf?: string;
 	amount: number;
 	/** Spending's budget line; income is always "other". */
 	category: Category;
@@ -114,6 +116,7 @@ export type Source = {
 export type MinimumItem = { label: string; amount: number };
 
 export type FinanceSettings = {
+	accounts?: { bank: number; wallet: number; at: string };
 	id: "settings";
 	setUp: boolean;
 	/** Money on hand when it was last set, and when. */
@@ -233,6 +236,17 @@ export function parseSettings(raw: unknown): FinanceSettings | null {
 		id: "settings",
 		setUp: asBoolean(raw.setUp, false),
 		balance: signedMoney(raw.balance),
+		...(isRecord(raw.accounts) &&
+		raw.accounts.at === raw.balanceAt &&
+		typeof raw.balanceAt === "string"
+			? {
+					accounts: {
+						at: raw.balanceAt,
+						bank: signedMoney(raw.accounts.bank),
+						wallet: signedMoney(raw.accounts.wallet),
+					},
+				}
+			: {}),
 		balanceAt: asIso(raw.balanceAt) ?? base.balanceAt,
 		monthlyCost,
 		monthlyIncome: money(raw.monthlyIncome, 0),
@@ -251,10 +265,18 @@ export function parseEntry(raw: unknown): Entry | null {
 	const at = asIso(raw.at);
 	const amount = money(raw.amount, 0);
 	if (!entryId || !at || amount <= 0) return null;
-	const kind = raw.kind === "income" ? "income" : "spend";
+	const kind =
+		raw.kind === "transfer" || raw.kind === "refund" || raw.kind === "income" ? raw.kind : "spend";
+	const destination = METHODS.find((m) => m === raw.destination);
+	const refundOf = id(raw.refundOf);
+	if (kind === "transfer" && (!destination || destination === oneOf(raw.method, METHODS, "cash")))
+		return null;
+	if (kind === "refund" && (!refundOf || refundOf === entryId)) return null;
 	const category = kind === "income" ? "other" : oneOf(raw.category, CATEGORIES, "other");
 	return {
 		id: entryId,
+		...(kind === "transfer" && destination ? { destination } : {}),
+		...(kind === "refund" && refundOf ? { refundOf } : {}),
 		kind,
 		amount,
 		category,

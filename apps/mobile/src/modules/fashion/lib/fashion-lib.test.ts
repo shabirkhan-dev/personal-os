@@ -241,3 +241,15 @@ describe("weather and catalog", () => {
 		expect(parseOpenMeteo({}, "x", now)).toBeNull();
 	});
 });
+it("matches occasion and favorites without using unavailable pieces", () => {
+	const shirt = piece("work", "Oxford", "top", "white");
+	const gym = piece("gym", "Gym", "top", "white", { favorite: true });
+	const jeans = piece("j", "Jeans", "bottom", "blue");
+	const picks = (tops: Piece[], occasion: DayContext["occasion"]) =>
+		looksFor([...tops, jeans], [], { ...cool, occasion })[0]?.clothes[0]?.id;
+	expect(picks([gym, shirt], "Work")).toBe("work");
+	expect(picks([gym, shirt], "Training")).toBe("gym");
+	expect(picks([gym, shirt], "Everyday")).toBe("gym");
+	expect(picks([{ ...gym, unavailable: true }], "Training")).toBeUndefined();
+	expect(parsePiece({ ...shirt, unavailable: true })?.unavailable).toBeTrue();
+});

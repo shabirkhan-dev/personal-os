@@ -48,7 +48,7 @@ const fromStep = (step: Step): Draft => ({
 export function StepEditorScreen({ routine, id }: { routine: Routine; id?: string }) {
 	const { colors } = usePoTheme();
 	const data = useCare();
-	const existing = id ? data.steps.find((step) => step.id === id) : undefined;
+	const existing = id ? data.allSteps.find((step) => step.id === id) : undefined;
 	const [draft, setDraft] = useState<Draft>(() =>
 		existing
 			? fromStep(existing)
@@ -94,7 +94,8 @@ export function StepEditorScreen({ routine, id }: { routine: Routine; id?: strin
 			days: draft.days,
 			short:
 				draft.days.length > 0 ? existing?.short || (name.split(/\s+/)[0]?.slice(0, 8) ?? "") : "",
-			order: existing?.order ?? data.steps.filter((step) => step.routine === draft.routine).length,
+			order:
+				existing?.order ?? data.allSteps.filter((step) => step.routine === draft.routine).length,
 		})
 			.then(() => {
 				for (const photo of existing?.photos ?? []) {

@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useRef } from "react";
 import { conflicts } from "../lib/calendar-model";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
@@ -102,6 +104,18 @@ export function CalendarScreen() {
 	const from = weeks[0]?.[0] ?? today;
 	const to = weeks.at(-1)?.[6] ?? today;
 	const calendar = useCalendar(from, to);
+	const sourceId = useLocalSearchParams<{ event?: string }>().event;
+	const handled = useRef("");
+	useEffect(() => {
+		if (!sourceId || handled.current === sourceId) return;
+		const match = calendar.events.find((item) => item.id === sourceId);
+		if (!match) return;
+		handled.current = sourceId;
+		const date = new Date(match.date + "T12:00:00");
+		setMonth({ year: date.getFullYear(), month: date.getMonth() });
+		setSelected(match.date);
+		setEditing(match);
+	}, [sourceId, calendar.events]);
 	const visible = calendar.items.filter((item) => !hidden.includes(item.source));
 	const agenda = itemsOn(visible, selected);
 	const title = new Date(month.year, month.month, 1).toLocaleDateString("en-GB", {

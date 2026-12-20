@@ -61,3 +61,15 @@ describe("onboarding store", () => {
 		expect(useOnboardingStore.getState().name).toBe(initialAnswers.name);
 	});
 });
+test("manual module choices survive new goals and spoken corrections", () => {
+	const state = useOnboardingStore.getState();
+	state.toggleGoal("save-money");
+	expect(useOnboardingStore.getState().modules).toEqual(["daily-life", "finance"]);
+	state.toggleModule("finance");
+	state.toggleModule("food");
+	state.toggleGoal("lose-weight");
+	state.applyIntro(introAnswers(parseIntro("I want to lose weight and save money"), new Date()));
+	expect(useOnboardingStore.getState().modules).toEqual(["daily-life", "food"]);
+	state.reset();
+	expect(useOnboardingStore.getState().manualModules).toBeFalse();
+});

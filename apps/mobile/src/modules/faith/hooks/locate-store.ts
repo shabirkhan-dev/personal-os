@@ -37,7 +37,12 @@ export const useLocate = create<LocateState>((set, get) => ({
 				set({ error: LOCATE_FAILURE_MESSAGE[result.reason] });
 				return false;
 			}
-			await saveSettings({ ...settings, setUp: true, place: result.place });
+			await saveSettings({
+				...settings,
+				setUp: true,
+				place: result.place,
+				zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+			});
 			set({ found: result.place.name });
 			requestReminderPermission().catch((error: unknown) =>
 				console.warn("[faith] could not ask for notifications", error),

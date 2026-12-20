@@ -1,6 +1,8 @@
 import type { Card, ListItem } from "@personal-os/domain/assistant";
 import {
 	AREAS,
+	availableSteps,
+	restocked,
 	type CareDay,
 	careDate,
 	currentRoutine,
@@ -59,7 +61,8 @@ async function load(ctx: ToolContext) {
 		day,
 		routine: currentRoutine(now),
 		settings: settingsRows[0] ?? defaultSettings(),
-		steps,
+		steps: availableSteps(steps, products),
+		paused: steps.length - availableSteps(steps, products).length,
 		habits: habits.toSorted((a, b) => a.order - b.order),
 		products,
 		days,
@@ -93,7 +96,15 @@ const careToday = defineTool({
 	effect: "read",
 	label: () => "Checking your routine",
 	run: async (ctx) => {
-		const { now, day, routine, steps, habits, products, days, record } = await load(ctx);
+		const { now, day, routine, steps, habits, products, days, record, paused } = await load(ctx);
+		if (!steps.length && paused)
+			return {
+				result: {
+					setUp: true,
+					paused,
+					note: "All routine steps are paused. Review linked products on the shelf.",
+				},
+			};
 		if (steps.length === 0) {
 			return {
 				result: { setUp: false, note: "No routine yet. Suggest setting up Care in the app." },
@@ -380,12 +391,7 @@ const restock = defineTool({
 	run: async (ctx, input) => {
 		const { now, products } = await load(ctx);
 		const [product] = pick(products, [input.product], "product") as [Product];
-		await ctx.store.put(
-			PRODUCTS,
-			product.id,
-			{ ...product, openedOn: dayKey(now) },
-			ctx.now.getTime(),
-		);
+		await ctx.store.put(PRODUCTS, product.id, restocked(product, dayKey(now)), ctx.now.getTime());
 		return {
 			result: { restocked: product.name },
 			changed: [PRODUCTS],

@@ -1,3 +1,4 @@
+import { parseDraft, type SetDraft } from "../lib/recovery";
 import { createDocumentStore } from "@/lib/storage/document-store";
 import { asArray, asNumber, asString, isRecord } from "@/lib/storage/parse";
 import { parseTemplate, type Template } from "../lib/library";
@@ -6,6 +7,8 @@ import type { SetLog } from "../lib/training-model";
 /** The session running now: which exercise and set, the sets done, and the rest timer. Kept in a
  * file so it survives the app closing; not synced. */
 export type LiveSession = {
+	draft?: SetDraft | null;
+	finishedSets?: boolean;
 	template: string;
 	startedAtMs: number;
 	exercise: number;
@@ -27,6 +30,8 @@ function parseLive(raw: unknown): LiveSession | null {
 	const rest = asNumber(raw.restUntilMs, 0);
 	return {
 		template,
+		draft: parseDraft(raw.draft),
+		finishedSets: raw.finishedSets === true,
 		startedAtMs,
 		exercise: Math.max(0, Math.round(asNumber(raw.exercise, 0))),
 		set: Math.max(0, Math.round(asNumber(raw.set, 0))),
@@ -40,7 +45,7 @@ function parseLive(raw: unknown): LiveSession | null {
 						exercise,
 						value,
 						unit: item.unit === "s" ? "s" : "reps",
-						...(kg > 0 ? { kg } : {}),
+						...(typeof item.kg === "number" && kg >= 0 ? { kg } : {}),
 					}
 				: null;
 		}),

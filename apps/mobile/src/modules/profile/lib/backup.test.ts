@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+	backupSettingsKey,
+	restoreImpact,
+	scopedPruning,
 	backupsToPrune,
 	collectionLabel,
 	localPhotoPaths,
@@ -103,4 +106,32 @@ describe("the preview and the daily folder", () => {
 			"personal-os-backup-2026-11-01.json",
 		]);
 	});
+});
+
+test("account changes separate daily backup settings and folder cleanup", () => {
+	expect(backupSettingsKey(null)).not.toBe(backupSettingsKey("guest"));
+	expect(backupSettingsKey("alice")).not.toBe(backupSettingsKey("bob"));
+	const names = Array.from(
+		{ length: 8 },
+		(_, i) => "personal-os-backup-2026-01-0" + (i + 1) + ".json",
+	);
+	expect(
+		scopedPruning(
+			[...names, ...names.map((name) => "first-" + name), ...names.map((name) => "second-" + name)],
+			"first-",
+		),
+	).toEqual(["first-" + names[0]]);
+});
+test("restore preview distinguishes matching ids from new and local-only records", () => {
+	const parsed = parseBackup(backup());
+	if (!parsed.ok) throw new Error(parsed.reason);
+	expect(restoreImpact(parsed.file, { "food-meals": [{ id: "m2" }, { id: "m3" }] })).toEqual({
+		adds: 1,
+		updates: 1,
+		removes: 1,
+	});
+});
+test("reject damaged collections before a replace", () => {
+	expect(parseBackup(backup({ records: { meals: [{}] } })).ok).toBeFalse();
+	expect(parseBackup(backup({ records: { meals: [{ id: "x" }, { id: "x" }] } })).ok).toBeFalse();
 });

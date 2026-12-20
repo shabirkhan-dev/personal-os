@@ -1,3 +1,4 @@
+import { dayKey } from "@/lib/day";
 import { AREA_LABELS } from "@personal-os/domain/care";
 import { STAGE_LABELS } from "@personal-os/domain/career";
 import { CATEGORY_LABELS as PIECE_LABELS } from "@personal-os/domain/fashion";
@@ -13,7 +14,7 @@ import { financeBills, financeEntries } from "@/modules/finance/data/collections
 import { groceries, myRecipes } from "@/modules/food/data/collections";
 import { healthCheckups, healthMedicines, healthRecords } from "@/modules/health/data/collections";
 import { wishlistDreams } from "@/modules/wishlist/data/collections";
-import { trainingPrograms } from "@/modules/workout/data/collections";
+import { trainingPrograms, trainingSessions } from "@/modules/workout/data/collections";
 import type { SearchEntry } from "../lib/search-index";
 
 const rupees = (amount: number) => `Rs ${Math.round(amount).toLocaleString("en-US")}`;
@@ -65,6 +66,7 @@ export function useSearchEntries(): SearchEntry[] {
 		records: useCollection(healthRecords).data ?? [],
 		steps: useCollection(careSteps).data ?? [],
 		products: useCollection(careProducts).data ?? [],
+		sessions: useCollection(trainingSessions).data ?? [],
 		programs: useCollection(trainingPrograms).data ?? [],
 		resources: useCollection(resources).data ?? [],
 		applications: useCollection(applications).data ?? [],
@@ -89,9 +91,20 @@ export function useSearchEntries(): SearchEntry[] {
 				subtitle: join(item.amount, item.price > 0 && rupees(item.price)),
 				href: "/food/grocery",
 			})),
+		...data.sessions.map((item) => ({
+			id: "session-" + item.id,
+			day: dayKey(new Date(item.startedAt)),
+			module: "Workout",
+			title: item.title || item.sport,
+			subtitle: join(item.sport, item.durationMin + " min"),
+			href: "/training/session/" + encodeURIComponent(item.id),
+		})),
 		...data.entries.map((item) => ({
 			id: `money-${item.id}`,
-			module: item.kind === "income" ? "Income" : "Spending",
+			day: dayKey(new Date(item.at)),
+			module: { income: "Income", spend: "Spending", transfer: "Transfer", refund: "Refund" }[
+				item.kind
+			],
 			title: item.title || MONEY_LABELS[item.category],
 			subtitle: join(
 				rupees(item.amount),
@@ -99,7 +112,7 @@ export function useSearchEntries(): SearchEntry[] {
 				shortDate(item.at),
 				item.note,
 			),
-			href: "/finance/history",
+			href: "/finance/history?entry=" + encodeURIComponent(item.id),
 		})),
 		...data.bills.map((item) => ({
 			id: `bill-${item.id}`,
@@ -120,6 +133,7 @@ export function useSearchEntries(): SearchEntry[] {
 			module: "Check-up",
 			title: item.title,
 			subtitle: join(item.on, item.note),
+			day: item.on || undefined,
 			href: "/health/checkups",
 		})),
 		...data.records.map((item) => ({
@@ -127,6 +141,7 @@ export function useSearchEntries(): SearchEntry[] {
 			module: "Health record",
 			title: item.title,
 			subtitle: join(RECORD_LABELS[item.kind], item.on, item.note),
+			day: item.on || undefined,
 			href: "/health/records",
 		})),
 		...data.steps.map((item) => ({
@@ -158,6 +173,7 @@ export function useSearchEntries(): SearchEntry[] {
 			href: "/faith/grow",
 		})),
 		...data.applications.map((item) => ({
+			day: dayKey(new Date(item.createdAt)),
 			id: `application-${item.id}`,
 			module: "Job",
 			title: join(item.role, item.company),
@@ -165,6 +181,7 @@ export function useSearchEntries(): SearchEntry[] {
 			href: `/career/application/${item.id}`,
 		})),
 		...data.pieces.map((item) => ({
+			day: dayKey(new Date(item.createdAt)),
 			id: `piece-${item.id}`,
 			module: "Wardrobe",
 			title: item.name,
@@ -183,7 +200,8 @@ export function useSearchEntries(): SearchEntry[] {
 			module: "Calendar",
 			title: item.title,
 			subtitle: item.date,
-			href: "/calendar",
+			day: item.date,
+			href: "/calendar?event=" + encodeURIComponent(item.id),
 		})),
 		...SCREENS,
 	];

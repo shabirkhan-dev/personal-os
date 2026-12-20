@@ -1,5 +1,6 @@
 import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { AiError } from "@personal-os/ai";
 
 import { errors } from "@/config/messages";
@@ -57,7 +58,7 @@ export const onError: ErrorHandler<AppEnv> = (error, c) => {
 		c.get("config"),
 		error,
 		{
-			tags: { route: c.req.routePath || c.req.path, method: c.req.method },
+			tags: { route: routePath(c) || c.req.path, method: c.req.method },
 			extra: { requestId: c.get("requestId") ?? "req_unknown" },
 		},
 		waitUntilOf(c),

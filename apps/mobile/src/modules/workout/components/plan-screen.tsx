@@ -18,7 +18,6 @@ import { SPORT_LABELS } from "../lib/training-model";
 import { ExerciseThumb } from "./exercise-demo";
 import { Card, CardHead } from "./home-cards";
 import { HowToSheet, plannedLine } from "./how-to-sheet";
-import { TrainingImage } from "./training-image";
 import { TrainingScreen } from "./training-screen";
 import { trainingRoutes } from "../navigation";
 
@@ -94,7 +93,6 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 					label={`Effort ${template.effort} of 10`}
 				/>
 			</ScreenTitle>
-			<TrainingImage photo={template.sport} size={140} fill radius={28} />
 			<Card>
 				<CardHead
 					title="The plan"
@@ -156,7 +154,6 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 								{ borderBottomWidth: 1, borderBottomColor: colors.borderDefault },
 							]}
 						>
-							<TrainingImage photo={option.photo} size={44} radius={12} />
 							<View style={styles.flex}>
 								<PoText variant="row15">{option.title}</PoText>
 								<PoText variant="meta13" tone="textSecondary">

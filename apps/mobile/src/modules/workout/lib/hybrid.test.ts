@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { sleepReadings, stepsReading } from "@/modules/health/lib/health-sync-map";
 import { templatePrompt } from "@/modules/templates/lib/template-formats";
 import { parseSavedExercise } from "./exercise-guide";
-import { parseDrawing } from "./illustration";
+
 import { QUICK, parseTemplate, templateById } from "./library";
 import { timedSeconds } from "./live-math";
 import { freestyle, STARTERS } from "./starters";
@@ -93,12 +93,10 @@ describe("hybrid training", () => {
 			sleepSource: "daily",
 		});
 	});
-	test("program and exercise prompts support offline drawings and mixed media", () => {
+	test("program and exercise prompts support optional media links", () => {
 		for (const kind of ["programs", "exercises"] as const)
-			expect(templatePrompt(kind, "")).toContain("media.drawing");
-		const drawing = [[10, 30, 40, 60, 80, 20]];
+			expect(templatePrompt(kind, "")).toContain("media.image");
 		const media = {
-			drawing,
 			image: "https://example.com/p.png",
 			video: "https://drive.google.com/file/d/abcd1234567/view",
 		};
@@ -110,16 +108,13 @@ describe("hybrid training", () => {
 			media,
 		});
 		expect(item).toMatchObject({ category: "Footwork", media });
-		for (const bad of [
-			[],
-			[[0, 1, 2]],
-			[[1, 2, 3, 101]],
-			[[1, 2, 3, "4"]],
-			Array.from({ length: 17 }, () => [0, 1, 2, 3]),
-			[Array(50).fill(1)],
-			"<svg/>",
-		])
-			expect(parseDrawing(bad)).toBeUndefined();
+		expect(
+			parseSavedExercise({
+				id: "test",
+				name: "Test",
+				media: { drawing: [[0, 0, 1, 1]], image: "file:///private" },
+			})?.media,
+		).toBeUndefined();
 		if (!item) throw new Error("missing pivot");
 		const run = STARTERS.find((x) => x.id === "starter-run");
 		if (!run) throw new Error("missing run");

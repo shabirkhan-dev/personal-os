@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import type { ColorTokens } from "@personal-os/tokens";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -11,7 +12,6 @@ import { usePoTheme } from "@/theme";
 import type { Template } from "../lib/library";
 import type { Best, SlotState } from "../lib/training-math";
 import { SPORT_LABELS, type Sport } from "../lib/training-model";
-import { TrainingImage } from "./training-image";
 
 type Tone = keyof ColorTokens;
 
@@ -88,7 +88,6 @@ export function TodayCard({
 			onPress={onOpen}
 			style={[styles.today, { backgroundColor: colors.bgSurface }]}
 		>
-			<TrainingImage photo={template.photo} size={60} radius={16} />
 			<View style={styles.flex}>
 				<PoText variant="eyebrow11" tone={done ? "textSuccess" : "textTertiary"}>
 					{done ? "Today · done" : `Today · ${clockOf(at)}`}
@@ -340,13 +339,7 @@ export function SetupCard({
 							}}
 							style={styles.pick}
 						>
-							<TrainingImage
-								photo={item.photo}
-								size={88}
-								fill
-								radius={16}
-								style={on ? {} : { opacity: 0.55 }}
-							/>
+							<Checkbox checked={on} />
 							<PoText variant="meta13" tone={on ? "textPrimary" : "textTertiary"}>
 								{SPORT_LABELS[item.sport]}
 							</PoText>
@@ -466,6 +459,6 @@ const styles = StyleSheet.create({
 	tags: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 	tag: { flexDirection: "row", alignItems: "center", gap: 8 },
 	grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-	pick: { width: "31.5%", gap: 8 },
+	pick: { width: "48%", flexDirection: "row", alignItems: "center", minHeight: 44, gap: 8 },
 	days: { flexDirection: "row", alignItems: "center", gap: 16 },
 });

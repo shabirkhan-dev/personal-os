@@ -86,7 +86,7 @@ export function HowToSheet({
 						<PillButton label="Find a video" variant="secondary" onPress={watch} />
 					)}
 					{onEdit ? (
-						<PillButton label="Edit cues, photo or video" variant="ghost" onPress={onEdit} />
+						<PillButton label="Add or edit photo, cues or video" variant="ghost" onPress={onEdit} />
 					) : null}
 					<PoText variant="meta13" tone="textTertiary">
 						{video

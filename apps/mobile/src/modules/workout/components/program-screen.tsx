@@ -22,7 +22,6 @@ import { Card, CardHead } from "./home-cards";
 import { HowToSheet, type HowToTarget, plannedLine } from "./how-to-sheet";
 import { programDays, programMeta, weekLabel } from "./program-cards";
 import { StartProgramSheet } from "./start-program-sheet";
-import { TrainingImage } from "./training-image";
 import { TrainingScreen } from "./training-screen";
 
 /** One program: what it's for, how it works, your levels, every session, and Start. */
@@ -108,7 +107,6 @@ export function ProgramScreen({ id }: { id: string }) {
 					<MetaChip icon="Dumbbell" label="No equipment" />
 				)}
 			</ScreenTitle>
-			<TrainingImage size={140} fill radius={28} />
 			{isActive && active ? (
 				<Card>
 					<PoText variant="eyebrow11" tone="accentDefault">

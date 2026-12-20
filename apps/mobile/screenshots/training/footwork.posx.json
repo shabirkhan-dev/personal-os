@@ -3,7 +3,7 @@
     "version": 1,
     "kind": "programs",
     "title": "Footwork and core",
-    "summary": "Two illustrated movements you can import offline.",
+    "summary": "Two timed exercises with offline coaching cues.",
     "items": [
         {
             "title": "Footwork and core",
@@ -26,71 +26,7 @@
                         "Step with your lead foot",
                         "Keep your rear hand up",
                         "Return to a balanced stance"
-                    ],
-                    "media": {
-                        "drawing": [
-                            [
-                                47,
-                                14,
-                                54,
-                                16,
-                                57,
-                                22,
-                                52,
-                                28,
-                                44,
-                                27,
-                                40,
-                                21,
-                                42,
-                                16,
-                                47,
-                                14
-                            ],
-                            [
-                                46,
-                                34,
-                                40,
-                                55,
-                                61,
-                                61,
-                                73,
-                                84
-                            ],
-                            [
-                                40,
-                                55,
-                                23,
-                                83
-                            ],
-                            [
-                                46,
-                                34,
-                                81,
-                                34
-                            ],
-                            [
-                                46,
-                                34,
-                                33,
-                                48,
-                                31,
-                                29
-                            ],
-                            [
-                                80,
-                                30,
-                                87,
-                                30,
-                                87,
-                                37,
-                                80,
-                                37,
-                                80,
-                                30
-                            ]
-                        ]
-                    }
+                    ]
                 },
                 {
                     "id": "hold",
@@ -104,39 +40,7 @@
                         "Elbows below shoulders",
                         "Keep hips level",
                         "Breathe steadily"
-                    ],
-                    "media": {
-                        "drawing": [
-                            [
-                                10,
-                                70,
-                                65,
-                                42,
-                                67,
-                                70,
-                                81,
-                                70
-                            ],
-                            [
-                                75,
-                                37,
-                                81,
-                                42,
-                                76,
-                                48,
-                                70,
-                                43,
-                                75,
-                                37
-                            ],
-                            [
-                                10,
-                                70,
-                                10,
-                                62
-                            ]
-                        ]
-                    }
+                    ]
                 }
             ],
             "sessions": [

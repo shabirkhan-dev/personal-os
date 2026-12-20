@@ -50,3 +50,20 @@ test("recent searches are trimmed, unique and bounded", () => {
 	]);
 	expect(rememberSearch([], "  ")).toEqual([]);
 });
+test("local date filters include the first day and omit future and undated results", () => {
+	const now = new Date(2026, 0, 3, 0, 1);
+	const rows = ["2025-12-27", "2025-12-28", "2026-01-03", "2026-01-04"].map((day) => ({
+		id: day,
+		title: "Coffee",
+		module: "Food",
+		subtitle: "",
+		day,
+		href: "/" + day,
+	}));
+	expect(searchEntries([...rows, ...all], "", 40, "7 days", now).map((item) => item.day)).toEqual([
+		"2026-01-03",
+		"2025-12-28",
+	]);
+	expect(searchEntries(rows, "coffee 2025-12-27")[0]?.href).toBe("/2025-12-27");
+	expect(searchEntries(rows, "coffee 2025-12-27", 40, "7 days", now)).toHaveLength(0);
+});

@@ -265,6 +265,24 @@ export function PieceDetailScreen({ id }: { id: string }) {
 				</View>
 			) : null}
 
+			<PillButton
+				variant="secondary"
+				label={piece.unavailable ? "Make available" : "Mark unavailable"}
+				onPress={() =>
+					void savePiece({ ...piece, unavailable: !piece.unavailable }).catch(() =>
+						setNotice("Could not update availability."),
+					)
+				}
+			/>
+			<PillButton
+				variant="secondary"
+				label={piece.favorite ? "Remove favorite" : "Prefer in outfits"}
+				onPress={() =>
+					void savePiece({ ...piece, favorite: !piece.favorite }).catch(() =>
+						setNotice("Could not update preference."),
+					)
+				}
+			/>
 			{details.length > 0 || piece.note ? (
 				<View style={[styles.card, { backgroundColor: colors.bgSurface }]}>
 					{details.map(([label, value]) => (
@@ -298,6 +316,7 @@ export function PieceDetailScreen({ id }: { id: string }) {
 			<Footer>
 				<PillButton
 					label="Plan it"
+					disabled={piece.unavailable || (isScent && piece.level === 0)}
 					variant="secondary"
 					onPress={() => void planTomorrow()}
 					style={styles.flex}

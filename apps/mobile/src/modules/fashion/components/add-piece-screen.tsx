@@ -188,6 +188,8 @@ export function AddPieceScreen({ editId, category }: { editId?: string; category
 		setSaving(true);
 		try {
 			const saved = await savePiece({
+				unavailable: editing?.unavailable,
+				favorite: editing?.favorite,
 				...(editing ? { id: editing.id, createdAt: editing.createdAt } : {}),
 				name: form.name,
 				category: form.category,

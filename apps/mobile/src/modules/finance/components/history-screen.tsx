@@ -1,3 +1,5 @@
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useRef } from "react";
 import { AccountsCard } from "./accounts-card";
 import { duplicatePayments, paymentKey } from "../lib/payment-history";
 import { billMonthOf } from "../lib/finance-math";
@@ -33,6 +35,17 @@ export function HistoryScreen() {
 		filter === "Duplicates"
 			? data.entries.filter(duplicate)
 			: inMonth(data.entries, now, offset).filter((entry) => filter === "All" || entry.billId);
+	const sourceId = useLocalSearchParams<{ entry?: string }>().entry;
+	const handled = useRef("");
+	useEffect(() => {
+		if (!sourceId || handled.current === sourceId) return;
+		const match = data.entries.find((item) => item.id === sourceId);
+		if (!match) return;
+		handled.current = sourceId;
+		const date = new Date(match.at);
+		setOffset((date.getFullYear() - now.getFullYear()) * 12 + date.getMonth() - now.getMonth());
+		setOpen(match);
+	}, [sourceId, data.entries, now]);
 	const groups = dayGroups(list);
 	const hasEarlier = data.entries.some((entry) => new Date(entry.at) < month);
 

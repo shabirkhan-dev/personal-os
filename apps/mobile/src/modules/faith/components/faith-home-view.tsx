@@ -1,3 +1,4 @@
+import { beginTravel } from "../lib/faith-model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AiWorkingCard } from "@/components/ai-working-card";
@@ -322,6 +323,13 @@ export function FaithHomeView({ actionRequest }: HomeModuleViewProps) {
 
 			{settings.setUp ? (
 				<>
+					{settings.zone &&
+					settings.zone !== new Intl.DateTimeFormat().resolvedOptions().timeZone ? (
+						<PoText variant="meta13" tone="textSecondary" style={styles.notice}>
+							Your phone changed time zones. Check your location or travel schedule in Prayer
+							reminders. Manual times follow the phone clock.
+						</PoText>
+					) : null}
 					{missed ? (
 						<NeverMissCard
 							body={`${missed.label} slipped today.${next ? ` ${PRAYER_LABELS[next.prayer]} is at ${hhmm(next.at)}, with a reminder ${settings.reminderLead} minutes before.` : ""} An earlier night makes tomorrow's Fajr easier.`}
@@ -482,6 +490,7 @@ export function FaithHomeView({ actionRequest }: HomeModuleViewProps) {
 				locating={locateLabel(locating)}
 				locateError={locateError}
 				onChangeLocation={() => void locate()}
+				onTravel={() => void useLocate.getState().locate(beginTravel(settings))}
 				onEditTimes={() => ui.openSheet("setup")}
 			/>
 			{ui.sheet === "setup" ? (

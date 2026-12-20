@@ -8,7 +8,7 @@ import { ModuleScreen } from "@/components/module-screen";
 import { PoText } from "@/components/ui/po-text";
 import { toTextStyle, usePoTheme } from "@/theme";
 import { useSearchEntries } from "../hooks/use-search-entries";
-import { searchEntries, rememberSearch } from "../lib/search-index";
+import { periods, type Period, searchEntries, rememberSearch } from "../lib/search-index";
 
 const inputStyle = toTextStyle(textStyles.body15);
 
@@ -16,16 +16,20 @@ const inputStyle = toTextStyle(textStyles.body15);
 export function SearchScreen() {
 	const { colors } = usePoTheme();
 	const [query, setQuery] = useState("");
+	const [period, setPeriod] = useState<Period>("Any time");
 	const entries = useSearchEntries();
 	const [filter, setFilter] = useState("All");
 	const [history, setHistory] = useState<string[]>([]);
 	const remember = () => setHistory((current) => rememberSearch(current, query));
 	const modules = ["All", ...new Set(entries.map((entry) => entry.module))];
-	const results = searchEntries(
+	const matches = searchEntries(
 		filter === "All" ? entries : entries.filter((entry) => entry.module === filter),
 		query,
+		entries.length,
+		period,
 	);
-	const typed = query.trim().length > 0;
+	const results = matches.slice(0, 40);
+	const typed = query.trim().length > 0 || period !== "Any time";
 
 	return (
 		<ModuleScreen label="Search" tab="today" onHome={() => router.dismissTo("/")}>
@@ -46,13 +50,26 @@ export function SearchScreen() {
 						accessibilityRole="button"
 						accessibilityLabel="Clear the search"
 						hitSlop={10}
-						onPress={() => setQuery("")}
+						onPress={() => {
+							setQuery("");
+							setPeriod("Any time");
+						}}
 					>
 						<Icon name="Line/Close" size={16} color={colors.textSecondary} />
 					</Pressable>
 				) : null}
 			</View>
 
+			<View style={styles.chips}>
+				{periods.map((name) => (
+					<FilterChip
+						key={name}
+						label={name}
+						selected={period === name}
+						onPress={() => setPeriod(name)}
+					/>
+				))}
+			</View>
 			<View style={styles.chips}>
 				{modules.map((name) => (
 					<FilterChip
@@ -76,8 +93,8 @@ export function SearchScreen() {
 			) : null}
 			{!typed ? (
 				<PoText variant="body15" tone="textSecondary" style={styles.pad}>
-					Everything you saved is searchable here, along with screens like Budget, Backup or Tasbih.
-					It all stays on this phone.
+					Type a date like 2026-05-14 or choose a period for dated records. Applications and
+					wardrobe use the date added. It all stays on this phone.
 				</PoText>
 			) : results.length === 0 ? (
 				<PoText variant="body15" tone="textSecondary" style={styles.pad}>
@@ -85,6 +102,9 @@ export function SearchScreen() {
 				</PoText>
 			) : (
 				<View style={[styles.list, { backgroundColor: colors.bgSurface }]}>
+					<PoText variant="meta13" tone="textSecondary">
+						Showing {results.length} of {matches.length} matches
+					</PoText>
 					{results.map((item, index) => (
 						<Pressable
 							key={item.id}
@@ -103,6 +123,7 @@ export function SearchScreen() {
 							<View style={styles.flex}>
 								<PoText variant="eyebrow11" tone="textTertiary">
 									{item.module.toUpperCase()}
+									{item.day ? " · " + item.day : ""}
 								</PoText>
 								<PoText variant="row15" numberOfLines={1}>
 									{item.title}

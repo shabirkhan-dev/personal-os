@@ -14,7 +14,7 @@ import { weekContexts } from "../hooks/use-fashion-today";
 import { useWeather } from "../hooks/use-weather";
 import { CLOTHES } from "../lib/fashion-math";
 import type { PlanDay } from "../lib/fashion-model";
-import { planWeek } from "../lib/outfits";
+import { available, planWeek } from "../lib/outfits";
 import { fashionRoutes } from "../navigation";
 import { FashionScreen } from "./fashion-screen";
 import { PieceImage } from "./piece-image";
@@ -57,7 +57,11 @@ export function OutfitPlanScreen() {
 			seed === 0 ? data.wears : [...data.wears, ...fakeWears(data.pieces, seed, monday)],
 			contexts,
 		);
-		const kept = saved && seed === 0 ? saved.days : [];
+		const ids = new Set(data.pieces.filter(available).map((piece) => piece.id));
+		const kept =
+			saved && seed === 0
+				? saved.days.filter((day) => day.pieceIds.every((id) => ids.has(id)))
+				: [];
 		return fresh.map((day) => {
 			const worn = data.wears.find((wear) => wear.id === day.day);
 			if (worn) return { day: day.day, look: worn.look, pieceIds: worn.pieceIds };

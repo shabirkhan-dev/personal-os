@@ -7,10 +7,17 @@ import { TextField } from "@/components/ui/text-field";
 import { haptics } from "@/lib/haptics";
 import { logSession } from "../data/training-actions";
 import type { Activity } from "../lib/activities";
-import { type Feel, FEELS, type Session, SPORT_LABELS, type Sport } from "../lib/training-model";
+import {
+	type Feel,
+	FEELS,
+	type Session,
+	SPORTS,
+	SPORT_LABELS,
+	type Sport,
+} from "../lib/training-model";
 
 /** Without activities of their own, these still let someone log a session. */
-const GENERIC: readonly Sport[] = ["calisthenics", "running", "boxing", "yoga", "walk", "other"];
+const GENERIC = SPORTS;
 const DISTANCE_KINDS: ReadonlySet<Sport> = new Set(["running", "walk", "cycle", "swimming"]);
 
 type Choice = { kind: "activity"; activity: Activity } | { kind: "sport"; sport: Sport };
@@ -75,8 +82,8 @@ export function LogSheet({
 	const save = () => {
 		if (savingRef.current) return;
 		const duration = number(minutes);
-		if (duration === null || duration <= 0) {
-			setNotice("How many minutes?");
+		if (duration === null || duration < 1 || duration > 1440) {
+			setNotice("Enter 1 to 1440 minutes.");
 			return;
 		}
 		const distanceKm = distance && (number(km) ?? 0) > 0 ? number(km) : null;
@@ -92,7 +99,7 @@ export function LogSheet({
 		setSaving(true);
 		logSession(
 			{
-				template: null,
+				template: activity ? "a:" + activity.id : null,
 				sport,
 				title,
 				startedAt: new Date(Date.now() - duration * 60_000).toISOString(),

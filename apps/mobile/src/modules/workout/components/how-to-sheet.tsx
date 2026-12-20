@@ -64,8 +64,8 @@ export function HowToSheet({
 					</PoText>
 					{guide ? (
 						<View style={styles.cues}>
-							{guide.cues.map((cue, index) => (
-								<View key={cue} style={styles.cue}>
+							{guide.cues.filter(Boolean).map((cue, index) => (
+								<View key={index} style={styles.cue}>
 									<View style={[styles.number, { backgroundColor: colors.bgSubtle }]}>
 										<PoText variant="mono13">{index + 1}</PoText>
 									</View>

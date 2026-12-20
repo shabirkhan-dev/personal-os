@@ -97,8 +97,8 @@ async function readInstant(type: (typeof INSTANT)[number], from: Date, to: Date)
 }
 
 async function readSleep(from: Date, to: Date) {
-	// Nights that end in the range: start the search a day early.
-	const records = (await readAll("SleepSession", addDays(from, -1), to)) as {
+	// Keep the entire query within the default 30-day read permission.
+	const records = (await readAll("SleepSession", from, to)) as {
 		startTime: string;
 		endTime: string;
 	}[];
@@ -160,6 +160,9 @@ export const healthStore: HealthStore = {
 		const result: StoreRead = { readings: [], allowed: 0, failed: [] };
 		if (!(await ensure())) return result;
 		const allowed = await granted();
+		result.missingAccess = ["SleepSession", "Steps"]
+			.filter((type) => !allowed.has(type))
+			.map((type) => (type === "SleepSession" ? "sleep" : "steps"));
 		const jobs: [string, () => Promise<Reading[]>][] = [
 			...INSTANT.map((type): [string, () => Promise<Reading[]>] => [
 				type,

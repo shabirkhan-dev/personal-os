@@ -48,10 +48,10 @@ export function reportLine(report: SyncReport, store: string): string {
  * Phone and watch data through Health Connect (Android) or Apple Health (iPhone): connect once,
  * then it syncs on its own. Hidden where the phone has no health store.
  */
-export function PhoneHealthCard() {
+export function PhoneHealthCard({ collapsed = false }: { collapsed?: boolean } = {}) {
 	const health = useHealthSync();
 	const { store, status } = health;
-	if (!store || status === null || status === "unsupported") return null;
+	if (collapsed || !store || status === null || status === "unsupported") return null;
 
 	if (status === "needs-app") {
 		return (
@@ -96,6 +96,12 @@ export function PhoneHealthCard() {
 				<PoText variant="meta13" tone="textSecondary">
 					{reportLine(health.report, store.name)} {health.report.saved} saved.
 				</PoText>
+			) : null}
+			{health.report?.missingAccess?.length && !health.syncing ? (
+				<PoText
+					variant="meta13"
+					tone="textWarning"
+				>{`Read access is off for ${health.report.missingAccess.join(" and ")}. Tap Choose data, allow access and sync again.`}</PoText>
 			) : null}
 			{health.report && health.report.failed.length > 0 ? (
 				<PoText variant="meta13" tone="textWarning">

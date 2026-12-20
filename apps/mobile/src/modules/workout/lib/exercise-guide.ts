@@ -1,3 +1,5 @@
+import { parseDrawing } from "./illustration";
+import { STARTERS } from "./starters";
 /**
  * Exercises are the person's own: added by hand, made with AI or imported from a template file.
  * Each has its movement pattern, difficulty, the equipment it needs, three short cues and the
@@ -71,6 +73,7 @@ export type ExerciseUnit = "reps" | "s" | "min";
 
 /** Media someone added: photos and animations on R2, a video as a Google Drive link. */
 export type ExerciseMedia = {
+	drawing?: number[][];
 	image?: string;
 	/** An animated GIF or WebP. */
 	animation?: string;
@@ -96,7 +99,7 @@ export type CatalogExercise = {
 	photo: string;
 	cues: readonly [string, string, string];
 	media?: ExerciseMedia;
-	/** Always true now: every exercise is the person's own. */
+	category?: string;
 	custom?: boolean;
 };
 
@@ -113,12 +116,17 @@ export function setCustomExercises(saved: readonly CatalogExercise[]): void {
 	// The same list (same reference) changes nothing; skipping keeps `allExercises()` stable.
 	if (saved === lastSaved) return;
 	lastSaved = saved;
-	merged = saved;
-	byId = new Map(saved.map((exercise) => [exercise.id, exercise]));
-	byName = new Map(saved.map((exercise) => [exercise.name, exercise]));
+	const names = new Set(saved.map((x) => x.name.toLowerCase()));
+	const ids = new Set(saved.map((x) => x.id));
+	merged = [
+		...saved,
+		...STARTERS.filter((x) => !names.has(x.name.toLowerCase()) && !ids.has(x.id)),
+	];
+	byId = new Map([...STARTERS, ...saved].map((exercise) => [exercise.id, exercise]));
+	byName = new Map([...STARTERS, ...saved].map((exercise) => [exercise.name, exercise]));
 }
 
-/** The person's exercises. */
+setCustomExercises([]);
 export function allExercises(): readonly CatalogExercise[] {
 	return merged;
 }
@@ -152,6 +160,7 @@ export function driveFileId(link: string): string | null {
 	} catch {
 		return null;
 	}
+	if (url.protocol !== "https:") return null;
 	if (!/(^|\.)drive\.google\.com$|(^|\.)docs\.google\.com$/.test(url.hostname)) return null;
 	const path = /\/file\/d\/([\w-]{10,})/.exec(url.pathname);
 	const id = path?.[1] ?? url.searchParams.get("id");
@@ -166,7 +175,7 @@ export function drivePreviewUrl(link: string): string | null {
 
 // --- saved exercises ----------------------------------------------------------------------------
 
-const httpsUrl = (value: unknown): string | undefined => {
+export const httpsUrl = (value: unknown): string | undefined => {
 	if (typeof value !== "string" || value.length > 600) return undefined;
 	try {
 		return new URL(value).protocol === "https:" ? value : undefined;
@@ -178,12 +187,14 @@ const httpsUrl = (value: unknown): string | undefined => {
 function parseMedia(raw: unknown): ExerciseMedia | undefined {
 	if (typeof raw !== "object" || raw === null) return undefined;
 	const record = raw as Record<string, unknown>;
+	const drawing = parseDrawing(record.drawing);
 	const image = httpsUrl(record.image);
 	const animation = httpsUrl(record.animation);
 	const video =
 		typeof record.video === "string" && driveFileId(record.video) ? record.video : undefined;
-	if (!image && !animation && !video) return undefined;
+	if (!drawing && !image && !animation && !video) return undefined;
 	return {
+		...(drawing ? { drawing } : {}),
 		...(image ? { image } : {}),
 		...(animation ? { animation } : {}),
 		...(video ? { video } : {}),
@@ -227,6 +238,7 @@ export function parseSavedExercise(raw: unknown): CatalogExercise | null {
 		photo: "",
 		cues,
 		...(media ? { media } : {}),
+		...(text(record.category, 40) ? { category: text(record.category, 40) } : {}),
 		custom: true,
 	};
 }

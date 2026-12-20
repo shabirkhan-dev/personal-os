@@ -10,7 +10,7 @@ import { usePoTheme } from "@/theme";
 import { savePlan } from "../data/training-actions";
 import { startSession } from "../hooks/live-actions";
 import { useTrainingToday } from "../hooks/use-training";
-import { type Exercise, setsLabel, type Template, templateById } from "../lib/library";
+import { QUICK, type Exercise, setsLabel, type Template, templateById } from "../lib/library";
 import { guideFor } from "../lib/exercise-guide";
 import { resolveTemplate } from "../lib/programs/engine";
 import { withSlot } from "../lib/training-math";
@@ -47,7 +47,12 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 	}
 	const isToday = template.id === todays?.id;
 	// Swap within this week's own sessions (the program's and the person's activities).
-	const options = [...new Set(plan?.slots.map((slot) => slot.template) ?? [])]
+	const options = [
+		...new Set([
+			...(plan?.slots.map((slot) => slot.template) ?? []),
+			...QUICK.map((item) => item.id),
+		]),
+	]
 		.map((id) => templateById(id))
 		.filter((item): item is Template => item !== undefined && item.id !== template.id);
 
@@ -76,9 +81,9 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 				<MetaChip
 					icon="List"
 					label={
-						template.sport === "boxing"
+						template.rounds
 							? `${template.rounds} rounds`
-							: template.sport === "running"
+							: template.distanceKm
 								? `${template.distanceKm} km`
 								: `${template.exercises.length} exercises`
 					}
@@ -89,7 +94,7 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 					label={`Effort ${template.effort} of 10`}
 				/>
 			</ScreenTitle>
-			<TrainingImage size={140} fill radius={28} />
+			<TrainingImage photo={template.sport} size={140} fill radius={28} />
 			<Card>
 				<CardHead
 					title="The plan"
@@ -114,7 +119,7 @@ export function PlanScreen({ templateId }: { templateId?: string }) {
 								</PoText>
 							</View>
 							<PoText variant="mono13" tone="textSecondary">
-								{template.sport === "boxing"
+								{template.rounds
 									? `${template.rounds} × ${template.roundMin} min`
 									: setsLabel(exercise)}
 							</PoText>

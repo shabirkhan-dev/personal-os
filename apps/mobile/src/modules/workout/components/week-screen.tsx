@@ -9,7 +9,7 @@ import { clockOf } from "@/modules/home/lib/module-day";
 import { usePoTheme } from "@/theme";
 import { rebalanceWeek, savePlan } from "../data/training-actions";
 import { useTrainingToday } from "../hooks/use-training";
-import { templateById } from "../lib/library";
+import { QUICK, templateById } from "../lib/library";
 import { buildWeek, type SlotState, slotState, weekdayShort, withSlot } from "../lib/training-math";
 import { SPORT_LABELS } from "../lib/training-model";
 import { trainingRoutes } from "../navigation";
@@ -182,7 +182,11 @@ export function WeekScreen() {
 					{[
 						null,
 						// The week's own sessions: the program's and the person's activities.
-						...new Set(slots.map((slot) => slot.template).filter((id) => id !== null)),
+						...new Set([
+							...slots.map((slot) => slot.template).filter((id) => id !== null),
+							...QUICK.map((item) => item.id),
+							...data.activities.map((item) => "a:" + item.id),
+						]),
 					].map((id) => {
 						const template = templateById(id);
 						return (

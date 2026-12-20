@@ -1,0 +1,184 @@
+{
+    "format": "personal-os-template",
+    "version": 1,
+    "kind": "programs",
+    "title": "Footwork and core",
+    "summary": "Two illustrated movements you can import offline.",
+    "items": [
+        {
+            "title": "Footwork and core",
+            "goal": "Practise balance and a steady guard",
+            "summary": "A short boxing session with a timed hold.",
+            "weeks": 4,
+            "kind": "hybrid",
+            "level": "beginner",
+            "equipment": [],
+            "exercises": [
+                {
+                    "id": "step-jab",
+                    "name": "Step and jab",
+                    "category": "Boxing footwork",
+                    "pattern": "boxing",
+                    "unit": "s",
+                    "equipment": [],
+                    "level": 2,
+                    "cues": [
+                        "Step with your lead foot",
+                        "Keep your rear hand up",
+                        "Return to a balanced stance"
+                    ],
+                    "media": {
+                        "drawing": [
+                            [
+                                47,
+                                14,
+                                54,
+                                16,
+                                57,
+                                22,
+                                52,
+                                28,
+                                44,
+                                27,
+                                40,
+                                21,
+                                42,
+                                16,
+                                47,
+                                14
+                            ],
+                            [
+                                46,
+                                34,
+                                40,
+                                55,
+                                61,
+                                61,
+                                73,
+                                84
+                            ],
+                            [
+                                40,
+                                55,
+                                23,
+                                83
+                            ],
+                            [
+                                46,
+                                34,
+                                81,
+                                34
+                            ],
+                            [
+                                46,
+                                34,
+                                33,
+                                48,
+                                31,
+                                29
+                            ],
+                            [
+                                80,
+                                30,
+                                87,
+                                30,
+                                87,
+                                37,
+                                80,
+                                37,
+                                80,
+                                30
+                            ]
+                        ]
+                    }
+                },
+                {
+                    "id": "hold",
+                    "name": "Forearm plank hold",
+                    "category": "Core",
+                    "pattern": "core",
+                    "unit": "s",
+                    "level": 2,
+                    "equipment": [],
+                    "cues": [
+                        "Elbows below shoulders",
+                        "Keep hips level",
+                        "Breathe steadily"
+                    ],
+                    "media": {
+                        "drawing": [
+                            [
+                                10,
+                                70,
+                                65,
+                                42,
+                                67,
+                                70,
+                                81,
+                                70
+                            ],
+                            [
+                                75,
+                                37,
+                                81,
+                                42,
+                                76,
+                                48,
+                                70,
+                                43,
+                                75,
+                                37
+                            ],
+                            [
+                                10,
+                                70,
+                                10,
+                                62
+                            ]
+                        ]
+                    }
+                }
+            ],
+            "sessions": [
+                {
+                    "key": "balance",
+                    "title": "Footwork and core",
+                    "sport": "boxing",
+                    "focus": "boxing",
+                    "minutes": 10,
+                    "effort": 4,
+                    "items": [
+                        {
+                            "kind": "exercise",
+                            "exercise": "step-jab",
+                            "sets": 3,
+                            "range": [
+                                30,
+                                45
+                            ],
+                            "restS": 45
+                        },
+                        {
+                            "kind": "exercise",
+                            "exercise": "hold",
+                            "sets": 2,
+                            "range": [
+                                20,
+                                30
+                            ],
+                            "restS": 45
+                        }
+                    ]
+                }
+            ],
+            "schedule": {
+                "2": [
+                    "balance",
+                    "balance"
+                ]
+            },
+            "deloadEvery": null,
+            "testWeeks": false
+        }
+    ]
+}

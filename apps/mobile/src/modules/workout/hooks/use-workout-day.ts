@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { DayEntry } from "@/modules/home/lib/module-day";
-import { sessionsOnDay } from "../lib/training-math";
+import { sessionFor, sessionsOnDay } from "../lib/training-math";
 import { useTrainingToday } from "./use-training";
 
 export type WorkoutDay = {
@@ -13,7 +13,7 @@ export type WorkoutDay = {
 
 /** Today's training for Daily life. */
 export function useWorkoutDay(): WorkoutDay {
-	const { data, today, template } = useTrainingToday();
+	const { data, today, slot, template } = useTrainingToday();
 	return useMemo(() => {
 		const done = sessionsOnDay(data.sessions, today);
 		const minutesToday = done.reduce((sum, session) => sum + session.durationMin, 0);
@@ -27,7 +27,7 @@ export function useWorkoutDay(): WorkoutDay {
 							length: template?.minutes ?? done[0]?.durationMin ?? 45,
 							title: template?.title ?? done[0]?.title ?? "Training",
 							detail: `${template?.minutes ?? done[0]?.durationMin ?? 45} min`,
-							done: minutesToday > 0,
+							done: template && slot ? !!sessionFor(slot, done) : minutesToday > 0,
 						},
 					]
 				: [];
@@ -37,5 +37,5 @@ export function useWorkoutDay(): WorkoutDay {
 			entries,
 			startHours: data.sessions.map((session) => new Date(session.startedAt).getHours()),
 		};
-	}, [data, today, template]);
+	}, [data, today, slot, template]);
 }

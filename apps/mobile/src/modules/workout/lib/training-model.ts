@@ -26,6 +26,7 @@ export type Skill = {
 export type TrainingSettings = {
 	id: "settings";
 	setUp: boolean;
+	starterWeek?: boolean;
 	sports: Sport[];
 	daysPerWeek: number;
 	phase: 1 | 2 | 3;
@@ -93,6 +94,7 @@ export function parseSettings(raw: unknown): TrainingSettings | null {
 	const phase = asNumber(raw.phase, 1);
 	return {
 		id: "settings",
+		starterWeek: raw.starterWeek === true,
 		setUp: asBoolean(raw.setUp, false),
 		sports: sports.length > 0 ? [...new Set(sports)] : base.sports,
 		daysPerWeek: Math.min(7, Math.max(1, Math.round(asNumber(raw.daysPerWeek, base.daysPerWeek)))),

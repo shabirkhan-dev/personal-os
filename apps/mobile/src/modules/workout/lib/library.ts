@@ -1,9 +1,10 @@
+import { ROUTINES } from "./starters";
 import { asArray, asNumber, asString, isRecord } from "@/lib/storage/parse";
 import { SPORTS, type Sport } from "./training-model";
 
 /**
  * What a session looks like once it's planned: the person's program sessions and activities are
- * turned into these, plus the boxing timer's own session. No workouts ship with the app.
+ * turned into these, plus the boxing timer's own session. Quick routines are available offline.
  */
 
 export type Exercise = {
@@ -82,6 +83,8 @@ export const SHADOW_BOXING: Template = {
 	],
 };
 
+export const QUICK = [...ROUTINES.slice(0, 2), SHADOW_BOXING, ...ROUTINES.slice(2)];
+
 /** Program sessions are made on the fly from the program and the person's levels. */
 let resolveGenerated: ((id: string) => Template | undefined) | null = null;
 
@@ -92,7 +95,9 @@ export function setTemplateResolver(resolver: ((id: string) => Template | undefi
 
 export function templateById(id: string | null | undefined): Template | undefined {
 	if (!id) return undefined;
-	return id === SHADOW_BOXING.id ? SHADOW_BOXING : resolveGenerated?.(id);
+	return id === SHADOW_BOXING.id
+		? SHADOW_BOXING
+		: (ROUTINES.find((item) => item.id === id) ?? resolveGenerated?.(id));
 }
 
 /** "4 × 30 s", "3 × max", "3 × 5 each", "5 min". */

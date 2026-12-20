@@ -53,7 +53,7 @@ export function BoxingScreen() {
 	// Speak each new call-out and each round change once.
 	const spoken = useRef("");
 	useEffect(() => {
-		if (!live || live.pausedAtMs) return;
+		if (!live || !template?.rounds || live.pausedAtMs) return;
 		const cue = state.done
 			? "done"
 			: state.work
@@ -70,10 +70,10 @@ export function BoxingScreen() {
 		} else {
 			voiceOut.speak(combo.map((word) => COMBO_WORDS[word] ?? word).join(", "));
 		}
-	}, [live, state.done, state.work, state.round, state.withinWork, combo]);
+	}, [live, template, state.done, state.work, state.round, state.withinWork, combo]);
 
 	if (!hydrated) return <TrainingScreen ask={false}>{null}</TrainingScreen>;
-	if (!live || !template || template.sport !== "boxing") {
+	if (!live || !template || !template.rounds) {
 		return (
 			<TrainingScreen ask={false}>
 				<EmptyCard

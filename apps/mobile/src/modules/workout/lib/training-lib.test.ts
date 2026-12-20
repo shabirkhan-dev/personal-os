@@ -62,7 +62,7 @@ const planned = [
 ].map((template, index) => ({ day: week[index] ?? "", template, movedFrom: null }));
 
 describe("library", () => {
-	it("ships no workouts: only the boxing timer's own session resolves", () => {
+	it("resolves rounds but leaves unknown old ids alone", () => {
 		expect(templateById("push-handstand")).toBeUndefined();
 		expect(templateById("shadow-boxing")?.rounds).toBe(6);
 	});
@@ -90,7 +90,7 @@ describe("library", () => {
 });
 
 describe("the week", () => {
-	it("leaves every day open until the person starts a program of their own", () => {
+	it("preserves free weeks for people who never chose a starter plan", () => {
 		expect(buildWeek(settings, week).map((slot) => slot.template)).toEqual([
 			null,
 			null,

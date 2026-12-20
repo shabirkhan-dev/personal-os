@@ -1,3 +1,4 @@
+import { startSession } from "../hooks/live-actions";
 import { useMemo, useState } from "react";
 import { ShareTemplateButton } from "@/modules/templates/components/share-template-button";
 import { shareProgram } from "@/modules/templates/services/share-template";
@@ -160,13 +161,30 @@ export function ProgramScreen({ id }: { id: string }) {
 				</View>
 			</Card>
 			{program.sessions.map((session) => {
-				const template = materialize(program, session.key, week, context);
+				const template = materialize(
+					program,
+					session.key,
+					week,
+					isActive
+						? context
+						: {
+								...context,
+								settings: { ...context.settings, equipment: program.equipment, minutes: 120 },
+							},
+				);
 				return (
 					<Card key={session.key}>
 						<CardHead
 							title={session.title}
 							right={template ? `${template.short}${isActive ? ` · week ${week}` : ""}` : ""}
 						/>
+						{template ? (
+							<PillButton
+								label="Train this session"
+								variant="secondary"
+								onPress={() => startSession(template.id, Date.now(), template)}
+							/>
+						) : null}
 						{template?.exercises.map((exercise: Exercise, index) => (
 							<Pressable
 								key={`${exercise.name}-${index}`}

@@ -56,8 +56,8 @@ export function TemplatesScreen({ module }: { module: TemplateModule | null }) {
 				</PoText>
 				<PoText variant="title30">Make your own</PoText>
 				<PoText variant="body15" tone="textSecondary">
-					Nothing comes with the app. Say what you want, and any AI (ChatGPT, Claude, Gemini, or
-					your own key right here) makes a template. You see it first and pick what to add.
+					Describe what you want, and any AI (ChatGPT, Claude, Gemini, or your own key right here)
+					makes a template. You see it first and pick what to add.
 				</PoText>
 			</View>
 

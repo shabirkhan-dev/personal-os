@@ -8,10 +8,10 @@ import {
 } from "./exercise-guide";
 
 describe("the person's exercises", () => {
-	it("ship with none", () => {
+	it("includes offline starters before setup", () => {
 		setCustomExercises([]);
-		expect(allExercises()).toEqual([]);
-		expect(guideFor("Push-ups")).toBeNull();
+		expect(allExercises().length).toBeGreaterThan(20);
+		expect(guideFor("Push-ups")?.cues.length).toBe(3);
 	});
 
 	it("reads a saved or imported exercise, keeping cues short and dropping bad media", () => {

@@ -16,6 +16,7 @@ import { useTraining } from "../hooks/use-training";
 import {
 	type CatalogExercise,
 	driveFileId,
+	httpsUrl,
 	EQUIPMENT,
 	EQUIPMENT_LABELS,
 	type Equipment,
@@ -42,6 +43,7 @@ const PICKABLE: readonly Pattern[] = PATTERNS.filter((pattern) => pattern !== "s
 
 type Draft = {
 	name: string;
+	category: string;
 	pattern: Pattern;
 	level: number;
 	unit: ExerciseUnit;
@@ -54,6 +56,7 @@ type Draft = {
 
 function draftOf(exercise: CatalogExercise | null): Draft {
 	return {
+		category: exercise?.category ?? "",
 		name: exercise?.name ?? "",
 		pattern: exercise?.pattern ?? "conditioning",
 		level: exercise?.level ?? 3,
@@ -152,13 +155,17 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 	};
 
 	const save = async () => {
-		const name = draft.name.trim();
+		const name = draft.name.trim().slice(0, 60);
 		if (name.length < 2) {
 			setNotice("Give it a name.");
 			return;
 		}
 		if (data.savedExercises.some((item) => item.name === name && item.id !== id)) {
 			setNotice("You already have an exercise with that name.");
+			return;
+		}
+		if ([draft.media.image, draft.media.animation].some((url) => url && !httpsUrl(url))) {
+			setNotice("Enter a valid HTTPS image link.");
 			return;
 		}
 		if (draft.media.video && !driveFileId(draft.media.video)) {
@@ -170,6 +177,7 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 		const exercise: CatalogExercise = {
 			id: id ?? `u-${newId()}`,
 			name,
+			category: draft.category.trim().slice(0, 40),
 			pattern: draft.pattern,
 			level: draft.level,
 			equipment: draft.equipment,
@@ -271,8 +279,8 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 				eyebrow={id ? "Your exercise" : "New exercise"}
 				title={previewName || "Make an exercise"}
 			/>
-			{previewName && (draft.media.image || draft.media.animation) ? (
-				<ExerciseDemo name={previewName} photo="" height={200} radius={24} />
+			{previewName && (draft.media.image || draft.media.animation || draft.media.drawing) ? (
+				<ExerciseDemo media={draft.media} name={previewName} photo="" height={200} radius={24} />
 			) : null}
 			<Card>
 				<TextField
@@ -281,7 +289,13 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 					onChangeText={(text) => set("name", text)}
 					placeholder="Ring muscle-up"
 				/>
-				<Section title="Category" />
+				<TextField
+					label="Your category (optional)"
+					value={draft.category}
+					onChangeText={(value) => set("category", value.slice(0, 40))}
+					placeholder="Boxing drills, Pull day…"
+				/>
+				<Section title="Movement" />
 				<View style={styles.wrap}>
 					{PICKABLE.map((pattern) => (
 						<FilterChip
@@ -391,7 +405,7 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 				</PoText>
 			) : null}
 			<Footer>
-				{id ? (
+				{current?.custom ? (
 					<PillButton label="Delete" variant="secondary" style={styles.flex} onPress={remove} />
 				) : null}
 				<PillButton

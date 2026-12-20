@@ -1,17 +1,16 @@
 import { type ImageStyle, type StyleProp, StyleSheet, View } from "react-native";
-import { Icon } from "@/components/icons";
+import { MovementArt } from "./movement-art";
 import { usePoTheme } from "@/theme";
 
-/**
- * The picture slot for a session or program: no stock photos ship with the app, so it's a tinted
- * tile with a dumbbell. (`photo` is kept on saved data from older versions; it's ignored.)
- */
 export function TrainingImage({
+	photo,
+	drawing,
 	size,
 	radius = 14,
 	fill = false,
 	style,
 }: {
+	drawing?: number[][];
 	photo?: string | null;
 	size: number;
 	radius?: number;
@@ -26,11 +25,7 @@ export function TrainingImage({
 	];
 	return (
 		<View style={[styles.empty, box]}>
-			<Icon
-				name="Dumbbell"
-				size={Math.min(fill ? 40 : 26, size / 2)}
-				color={colors.accentDefault}
-			/>
+			<MovementArt kind={photo ?? "gym"} drawing={drawing} />
 		</View>
 	);
 }

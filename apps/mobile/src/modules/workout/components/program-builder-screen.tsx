@@ -1,3 +1,4 @@
+import { routineItem } from "../lib/programs/routine";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -31,7 +32,17 @@ import { trainingRoutes } from "../navigation";
 import { TrainingScreen } from "./training-screen";
 
 const WEEK_OPTIONS = [4, 6, 8, 12] as const;
-const SESSION_SPORTS: readonly Sport[] = ["calisthenics", "running", "boxing", "yoga", "gym"];
+const SESSION_SPORTS: readonly Sport[] = [
+	"calisthenics",
+	"running",
+	"boxing",
+	"yoga",
+	"gym",
+	"swimming",
+	"cycle",
+	"walk",
+	"other",
+];
 const LEVEL_LABELS: Record<ProgramLevel, string> = {
 	beginner: "Beginner",
 	intermediate: "Intermediate",
@@ -94,6 +105,7 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 	const loaded = useRef(existing !== undefined);
 	const [goal, setGoal] = useState(existing?.goal ?? "");
 	const [level, setLevel] = useState<ProgramLevel>(existing?.level ?? "beginner");
+	const [showAi, setShowAi] = useState(!!ai);
 	const [busy, setBusy] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -149,15 +161,7 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 	};
 
 	const addExercise = (sessionKey: string, exercise: CatalogExercise) => {
-		const range: [number, number] =
-			exercise.unit === "s" ? [20, 40] : exercise.unit === "min" ? [10, 10] : [8, 12];
-		const item: ProgramItem = {
-			kind: "exercise",
-			exercise: exercise.id,
-			sets: exercise.unit === "min" ? 1 : 3,
-			range,
-			restS: exercise.unit === "min" ? 0 : 60,
-		};
+		const item = routineItem(exercise);
 		setPicking(null);
 		haptics.tap();
 		updateSession(sessionKey, (session) => ({ ...session, items: [...session.items, item] }));
@@ -185,7 +189,13 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 			sessions,
 			schedule,
 			sports: [...new Set(sessions.map((session) => session.sport))],
-			equipment: data.settings.equipment,
+			equipment: [
+				...new Set(
+					sessions.flatMap((session) =>
+						session.items.flatMap((item) => exerciseById(item.exercise)?.equipment ?? []),
+					),
+				),
+			],
 			testWeeks: false,
 			createdAt: draft.createdAt ?? new Date().toISOString(),
 		};
@@ -217,51 +227,58 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 				eyebrow={existing ? "Edit program" : "New program"}
 				title={draft.title || "Design a program"}
 			/>
-			<Card accent={ai}>
-				<View style={styles.aiHead}>
-					<Icon name="Filled/Sparkle" size={16} color={colors.accentDefault} />
-					<PoText variant="title18">Design with AI</PoText>
-				</View>
-				<PoText variant="meta13" tone="textSecondary">
-					{`Uses your ${data.settings.daysPerWeek} days a week, ${data.settings.minutes} min sessions and your equipment. You can change everything after.`}
-				</PoText>
-				<TextField
-					label="Your goal"
-					value={goal}
-					onChangeText={setGoal}
-					placeholder="First muscle-up and a faster 5 km"
-				/>
-				<View style={styles.wrap}>
-					{LEVELS.map((item) => (
-						<FilterChip
-							key={item}
-							label={LEVEL_LABELS[item]}
-							selected={level === item}
-							onPress={() => setLevel(item)}
-						/>
-					))}
-				</View>
-				<PillButton
-					label={
-						busy
-							? "Designing…"
-							: draft.sessions.some((s) => s.items.length > 0)
-								? "Draft again"
-								: "Draft with AI"
-					}
-					disabled={busy || !assistant.available}
-					accessory={
-						busy ? <ActivityIndicator size="small" color={colors.textInverse} /> : undefined
-					}
-					onPress={() => void design()}
-				/>
-				{!assistant.available ? (
+			<PillButton
+				label={showAi ? "Hide AI options" : "Design with AI"}
+				variant="ghost"
+				onPress={() => setShowAi(!showAi)}
+			/>
+			{showAi ? (
+				<Card accent={ai}>
+					<View style={styles.aiHead}>
+						<Icon name="Filled/Sparkle" size={16} color={colors.accentDefault} />
+						<PoText variant="title18">Design with AI</PoText>
+					</View>
 					<PoText variant="meta13" tone="textSecondary">
-						Sign in, or add your own AI key in Profile, to design with AI. Building by hand works
-						offline.
+						{`Uses your ${data.settings.daysPerWeek} days a week, ${data.settings.minutes} min sessions and your equipment. You can change everything after.`}
 					</PoText>
-				) : null}
-			</Card>
+					<TextField
+						label="Your goal"
+						value={goal}
+						onChangeText={setGoal}
+						placeholder="First muscle-up and a faster 5 km"
+					/>
+					<View style={styles.wrap}>
+						{LEVELS.map((item) => (
+							<FilterChip
+								key={item}
+								label={LEVEL_LABELS[item]}
+								selected={level === item}
+								onPress={() => setLevel(item)}
+							/>
+						))}
+					</View>
+					<PillButton
+						label={
+							busy
+								? "Designing…"
+								: draft.sessions.some((s) => s.items.length > 0)
+									? "Draft again"
+									: "Draft with AI"
+						}
+						disabled={busy || !assistant.available}
+						accessory={
+							busy ? <ActivityIndicator size="small" color={colors.textInverse} /> : undefined
+						}
+						onPress={() => void design()}
+					/>
+					{!assistant.available ? (
+						<PoText variant="meta13" tone="textSecondary">
+							Sign in, or add your own AI key in Profile, to design with AI. Building by hand works
+							offline.
+						</PoText>
+					) : null}
+				</Card>
+			) : null}
 			<Card>
 				<TextField
 					label="Program name"
@@ -323,7 +340,13 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 										...current,
 										sport,
 										focus:
-											sport === "running" ? "run" : sport === "yoga" ? "mobility" : current.focus,
+											sport === "running"
+												? "run"
+												: sport === "yoga"
+													? "mobility"
+													: sport === "boxing"
+														? "boxing"
+														: "full",
 									}))
 								}
 							/>
@@ -337,7 +360,8 @@ export function ProgramBuilderScreen({ id, ai }: { id?: string; ai: boolean }) {
 						/>
 					))}
 					<PillButton
-						label="Add exercise"
+						disabled={session.items.length >= 12}
+						label={session.items.length >= 12 ? "12 exercises · session full" : "Add exercise"}
 						variant="secondary"
 						showPlus
 						onPress={() => setPicking(session.key)}

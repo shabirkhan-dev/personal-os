@@ -1,3 +1,7 @@
+import { PillButton } from "@/components/ui/pill-button";
+import { calendarEvents } from "@/modules/calendar/data/collections";
+import { saveEvent } from "@/modules/calendar/data/calendar-actions";
+import { reviewPlan } from "../lib/review-math";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -18,7 +22,22 @@ import { useReview } from "../hooks/use-review";
  */
 export function ReviewScreen() {
 	const { colors } = usePoTheme();
-	const { review, loading } = useReview();
+	const { review, loading, now } = useReview();
+	const events = useCollection(calendarEvents);
+	const [saving, setSaving] = useState(false);
+	const chosen = events.data?.find((event) => event.id === reviewPlan("", now).id);
+	const plan = async (change: string) => {
+		if (chosen || saving || !events.data || events.error) return;
+		setSaving(true);
+		try {
+			await saveEvent(reviewPlan(change, now));
+			setNotice("Added to Calendar for tomorrow.");
+		} catch {
+			setNotice("Could not save the plan. Try again.");
+		} finally {
+			setSaving(false);
+		}
+	};
 	const stored = useCollection(reminderSettings);
 	const settings = stored.data?.[0] ?? defaultReminderSettings();
 	const [notice, setNotice] = useState<string | null>(null);
@@ -73,7 +92,12 @@ export function ReviewScreen() {
 						))}
 					</View>
 
-					<SectionLabel>For next week</SectionLabel>
+					<SectionLabel>Choose one change this week</SectionLabel>
+					{chosen ? (
+						<PoText variant="body15">
+							In Calendar · {chosen.date} · {chosen.title}
+						</PoText>
+					) : null}
 					<View style={[styles.card, { backgroundColor: colors.bgSurface }]}>
 						{review.suggestions.map((suggestion, index) => (
 							<View
@@ -84,6 +108,14 @@ export function ReviewScreen() {
 								]}
 							>
 								<PoText variant="body15">{suggestion}</PoText>
+								{!chosen ? (
+									<PillButton
+										variant="secondary"
+										label="Add to Calendar for tomorrow"
+										disabled={saving || !events.data || !!events.error}
+										onPress={() => void plan(suggestion)}
+									/>
+								) : null}
 							</View>
 						))}
 					</View>

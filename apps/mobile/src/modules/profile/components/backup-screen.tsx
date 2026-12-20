@@ -1,3 +1,4 @@
+import { newId } from "@/lib/day";
 import { useSync } from "@/lib/sync/sync-provider";
 import { useAuth } from "@/modules/auth";
 import { router } from "expo-router";
@@ -12,6 +13,8 @@ import { haptics } from "@/lib/haptics";
 import { type ThemePreference, usePoTheme } from "@/theme";
 import { type BackupFile, collectionLabel, type RestoreMode, summarize } from "../lib/backup";
 import {
+	backupOwner,
+	previewRestore,
 	type AutoBackup,
 	buildBackup,
 	loadAutoBackup,
@@ -41,6 +44,12 @@ function ago(iso: string | null): string {
  * backup back on this or a new phone, merged with what's here or replacing it.
  */
 export function BackupScreen() {
+	const auth = useAuth();
+	return <AccountBackup key={auth.user?.id ?? "guest"} owner={auth.user?.id ?? null} />;
+}
+function AccountBackup({ owner }: { owner: string | null }) {
+	const [impact, setImpact] = useState<Awaited<ReturnType<typeof previewRestore>> | null>(null);
+	const [keepSetup, setKeepSetup] = useState(true);
 	const { colors, preference, setPreference } = usePoTheme();
 	const sync = useSync();
 	const auth = useAuth();
@@ -51,10 +60,10 @@ export function BackupScreen() {
 	const [picked, setPicked] = useState<BackupFile | null>(null);
 
 	useEffect(() => {
-		loadAutoBackup()
+		loadAutoBackup(owner)
 			.then(setAuto)
 			.catch((error: unknown) => console.warn("[backup] could not read settings", error));
-	}, []);
+	}, [owner]);
 
 	const run = async (label: string, task: () => Promise<void>) => {
 		if (busy) return;
@@ -91,10 +100,15 @@ export function BackupScreen() {
 				photos: auto?.photos ?? false,
 				themePreference: preference,
 			});
+			const prefix = (auto?.folder && auto.prefix) || "auto-" + newId() + "-";
+			backup.name = prefix + backup.name;
+			if ((await backupOwner()) !== owner)
+				throw new Error("Check the current account before enabling automatic backups.");
 			const folder = await saveBackupToFolder(backup);
 			if (!folder) return;
-			const next = await saveAutoBackup({
+			const next = await saveAutoBackup(owner, {
 				on: true,
+				prefix,
 				folder,
 				lastAt: new Date().toISOString(),
 				lastError: null,
@@ -112,14 +126,15 @@ export function BackupScreen() {
 				setNotice(result.reason);
 				return;
 			}
+			setImpact(await previewRestore(result.file));
 			setPicked(result.file);
 		});
 
 	const restore = (file: BackupFile, mode: RestoreMode) => {
 		const go = () =>
 			run("Restoring", async () => {
-				const result = await restoreBackup(file, mode);
-				if (THEMES.has(result.theme)) setPreference(result.theme as ThemePreference);
+				const result = await restoreBackup(file, mode, owner, keepSetup);
+				if (!keepSetup && THEMES.has(result.theme)) setPreference(result.theme as ThemePreference);
 				haptics.success();
 				setPicked(null);
 				setNotice(
@@ -129,12 +144,19 @@ export function BackupScreen() {
 				);
 			});
 		if (mode === "merge") {
-			go();
+			showDialog(
+				"Merge backup?",
+				"Matching records will be overwritten and changes can sync to your account.",
+				[
+					{ text: "Cancel", style: "cancel" },
+					{ text: "Merge", onPress: go },
+				],
+			);
 			return;
 		}
 		showDialog(
 			"Replace everything?",
-			"What's on this phone and in your account becomes exactly what's in the backup. Anything added since it was made is deleted.",
+			"Records missing from the backup will be deleted. Matching records will be overwritten. Changes can sync to your account.",
 			[
 				{ text: "Cancel", style: "cancel" },
 				{ text: "Replace", style: "destructive", onPress: go },
@@ -188,8 +210,9 @@ export function BackupScreen() {
 				</PoText>
 				<PoText variant="title30">Back up your life</PoText>
 				<PoText variant="meta13" tone="textSecondary">
-					Every module, your setup and your photos go into one file you keep: in Downloads, on
-					Drive, or anywhere you like. Bring it back here or on a new phone.
+					This readable JSON file includes private records and setup answers. Anyone with the file
+					can read them. Keep it in a private location on your phone or drive. Daily backups are
+					account-specific. Choose a folder again if you used an older version.
 				</PoText>
 				<ToggleRow
 					title="Include photos"
@@ -208,7 +231,16 @@ export function BackupScreen() {
 					label={busy === "Preparing" ? "Preparing…" : "Share the backup"}
 					variant="secondary"
 					disabled={busy !== null}
-					onPress={() => void save("share")}
+					onPress={() =>
+						showDialog(
+							"Share personal data?",
+							"The recipient can read all exported records and any included photos.",
+							[
+								{ text: "Cancel", style: "cancel" },
+								{ text: "Continue", onPress: () => void save("share") },
+							],
+						)
+					}
 				/>
 				{notice ? (
 					<PoText variant="meta13" tone="textSecondary">
@@ -234,7 +266,7 @@ export function BackupScreen() {
 									void turnOnAuto();
 									return;
 								}
-								saveAutoBackup({ on: false })
+								saveAutoBackup(owner, { on: false })
 									.then(setAuto)
 									.catch((error: unknown) => console.error("[backup] could not save", error));
 							}}
@@ -244,7 +276,7 @@ export function BackupScreen() {
 								title="Photos in daily backups"
 								value={auto.photos}
 								onChange={(value) =>
-									saveAutoBackup({ photos: value })
+									saveAutoBackup(owner, { photos: value })
 										.then(setAuto)
 										.catch((error: unknown) => console.error("[backup] could not save", error))
 								}
@@ -262,9 +294,9 @@ export function BackupScreen() {
 								disabled={busy !== null}
 								onPress={() =>
 									void run("Backing up", async () => {
-										await saveAutoBackup({ lastAt: null });
-										const done = await runAutoBackup(preference);
-										setAuto(await loadAutoBackup());
+										await saveAutoBackup(owner, { lastAt: null });
+										const done = await runAutoBackup(preference, owner);
+										setAuto(await loadAutoBackup(owner));
 										if (done) setNotice("Backed up into your folder.");
 									})
 								}
@@ -290,6 +322,18 @@ export function BackupScreen() {
 						<PoText variant="meta13" tone="textSecondary">
 							{`${summary.records} records${summary.photos ? ` · ${summary.photos} photos` : ""}`}
 						</PoText>
+						{impact ? (
+							<PoText variant="meta13">
+								Add {impact.adds} · Overwrite {impact.updates} · Replace also removes{" "}
+								{impact.removes}. Module settings in the file may change.
+							</PoText>
+						) : null}
+						<ToggleRow
+							title="Keep my setup and theme"
+							meta="Keep onboarding answers, home view and profile preferences on this phone."
+							value={keepSetup}
+							onChange={setKeepSetup}
+						/>
 						{summary.largest.map((item) => (
 							<View key={item.name} style={styles.line}>
 								<PoText variant="meta13" style={styles.flex}>

@@ -30,7 +30,12 @@ const TONE: Record<Colour, number> = {
 	other: 0.5,
 };
 
+export type Occasion = "Everyday" | "Work" | "Training";
+export function available(piece: Piece) {
+	return !piece.unavailable && !(piece.category === "scent" && piece.level === 0);
+}
 export type DayContext = {
+	occasion?: Occasion;
 	/** "YYYY-MM-DD". */
 	day: string;
 	weather: DayParts | null;
@@ -118,7 +123,8 @@ export function looksFor(
 	count = 3,
 ): Look[] {
 	const worn = lastWorn(wears, context.day);
-	const of = (category: Piece["category"]) => pieces.filter((piece) => piece.category === category);
+	const of = (category: Piece["category"]) =>
+		pieces.filter((piece) => available(piece) && piece.category === category);
 	// A top worn yesterday sits out today when there is another to wear.
 	const allTops = of("top");
 	const rested = allTops.filter((piece) => worn.get(piece.id) !== 1);
@@ -131,14 +137,21 @@ export function looksFor(
 		? Math.min(context.weather.morning, context.weather.evening) < LAYER_BELOW
 		: false;
 	const score = (piece: Piece) =>
-		freshness(piece.id, worn) + jitter(`${context.day}:${piece.id}`) * 0.35;
+		(piece.favorite ? 0.55 : 0) +
+		(context.occasion === "Work" && SMART.test(piece.name)
+			? 2
+			: context.occasion === "Training" && SPORT.test(piece.name)
+				? 2
+				: 0) +
+		freshness(piece.id, worn) +
+		jitter(`${context.day}:${piece.id}`) * 0.35;
 
 	const bestShoes = (top: Piece, bottom: Piece): Piece | null => {
 		let best: Piece | null = null;
 		let bestScore = -Infinity;
 		for (const pair of shoes) {
 			let value = score(pair) + (TONE[pair.colour] !== TONE[bottom.colour] ? 0.2 : 0);
-			if (context.wet && OPEN_SHOES.test(pair.name)) value -= 0.8;
+			if (context.wet && OPEN_SHOES.test(pair.name)) value -= 4;
 			if (SMART.test(top.name) && SMART.test(pair.name)) value += 0.2;
 			if (value > bestScore) {
 				best = pair;
@@ -223,6 +236,7 @@ function pickWatch(
 	const smart = clothes.some((piece) => /\b(oxford|blazer)\b/i.test(piece.name));
 	return (
 		[...watches].sort((a, b) => {
+			if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
 			if (smart && dress(a) !== dress(b)) return dress(b) - dress(a);
 			if (!smart && dress(a) !== dress(b)) return dress(a) - dress(b);
 			return (
@@ -239,7 +253,9 @@ export function pickScent(
 	scents: readonly Piece[],
 	context: Pick<DayContext, "weather" | "evening">,
 ): Piece | null {
-	const usable = scents.filter((piece) => piece.level === null || piece.level > 0.02);
+	const usable = scents
+		.filter((piece) => available(piece) && (piece.level === null || piece.level > 0.02))
+		.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
 	if (usable.length === 0) return null;
 	const cold = context.weather ? context.weather.noon < 10 : false;
 	const wanted = context.evening ? "evening" : cold ? "winter" : "day";

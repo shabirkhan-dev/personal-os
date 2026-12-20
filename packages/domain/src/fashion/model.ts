@@ -58,6 +58,8 @@ export const SCENT_TIMES = ["day", "evening", "winter"] as const;
 export type ScentTime = (typeof SCENT_TIMES)[number];
 
 export type Piece = {
+	unavailable?: boolean;
+	favorite?: boolean;
 	id: string;
 	name: string;
 	category: Category;
@@ -165,6 +167,8 @@ export function parsePiece(raw: unknown): Piece | null {
 		id,
 		name,
 		category,
+		unavailable: asBoolean(raw.unavailable, false),
+		favorite: asBoolean(raw.favorite, false),
 		colour: oneOf(raw.colour, COLOURS, "other"),
 		image: asImage(raw.image),
 		size: asString(raw.size, ""),

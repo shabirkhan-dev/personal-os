@@ -157,6 +157,11 @@ async function runCalls(
 	changed: Set<string>,
 ): Promise<boolean> {
 	const { ctx, threadId, threads } = deps;
+	// When a batch needs review, preview every mutation before writing any of it.
+	const reviewBatch = calls.some((call) => {
+		const tool = byName.get(call.function.name);
+		return tool && needsApproval(approval, tool.effect);
+	});
 	let waiting = false;
 	for (const call of calls) {
 		const tool = byName.get(call.function.name);
@@ -182,7 +187,7 @@ async function runCalls(
 		}
 		const input = parsed.data;
 		const label = tool.label(input);
-		const asks = needsApproval(approval, tool.effect);
+		const asks = reviewBatch && tool.effect !== "read";
 		if (asks || waiting) {
 			const cards: Card[] = [];
 			if (asks) {
@@ -263,7 +268,30 @@ async function execute(
 	await emit({ type: "step", callId: content.callId, label: content.label, status: "running" });
 	try {
 		const about = tool.effect === "read" ? null : await describe(tool, ctx, content.input);
-		const outcome = await tool.run(ctx, content.input);
+		const written = new Map<string, unknown>();
+		const outcome = await tool.run(
+			{
+				...ctx,
+				store: {
+					...ctx.store,
+					put: async (collection, id, data, at, deleted) => {
+						const accepted = await ctx.store.put(collection, id, data, at, deleted);
+						if (!accepted)
+							throw new ToolError("A newer edit exists. Review the record before trying again.");
+						written.set(
+							JSON.stringify([collection, id]),
+							deleted ? null : JSON.parse(JSON.stringify(data)),
+						);
+						return true;
+					},
+				},
+			},
+			content.input,
+		);
+		for (const write of outcome.undo ?? []) {
+			const key = JSON.stringify([write.collection, write.id]);
+			if (written.has(key)) write.expected = written.get(key);
+		}
 		const cards = [...content.cards, ...(outcome.cards ?? [])];
 		if (about && outcome.undo?.length) {
 			cards.push({
@@ -309,12 +337,15 @@ export async function decide(
 ): Promise<void> {
 	const { threadId, threads } = deps;
 	const stored = await threads.loadMessages(threadId);
-	const pending = stored.filter(
-		(message): message is Extract<StoredMessage, { role: "tool" }> =>
-			message.role === "tool" &&
-			(message.content.status === "pending" || message.content.status === "approved") &&
-			message.content.result === null,
-	);
+	const lastUser = stored.findLastIndex((message) => message.role === "user");
+	const pending = stored
+		.slice(lastUser + 1)
+		.filter(
+			(message): message is Extract<StoredMessage, { role: "tool" }> =>
+				message.role === "tool" &&
+				(message.content.status === "pending" || message.content.status === "approved") &&
+				message.content.result === null,
+		);
 	const target = pending.find((message) => message.content.callId === callId);
 	if (!target || target.content.status !== "pending" || !target.content.needsApproval) {
 		throw new AssistantError("nothing_to_approve");
@@ -322,6 +353,9 @@ export async function decide(
 	const decided: ToolContent = {
 		...target.content,
 		status: approve ? "approved" : "declined",
+		result: approve
+			? null
+			: JSON.stringify({ declined: true, note: "The person declined. Do not retry." }),
 		cards: target.content.cards.map((card) =>
 			card.kind === "approval" && card.callId === callId
 				? withState(card, approve ? "approved" : "declined")
@@ -372,6 +406,17 @@ async function runTurnAfter(deps: TurnDeps, emit: Emit, changed: Set<string>) {
 	});
 }
 
+// Postgres JSONB can return object keys in a different order.
+function comparable(value: unknown) {
+	return JSON.stringify(value, (_, item) =>
+		item && typeof item === "object" && !Array.isArray(item)
+			? Object.fromEntries(
+					Object.entries(item).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+				)
+			: item,
+	);
+}
+
 /** Takes a change back: each record returns to how it was, or is removed if the change made it. */
 export async function undo(
 	ctx: ToolContext,
@@ -382,13 +427,24 @@ export async function undo(
 	const { content } = found;
 	if (!content.undo?.length || content.undone) throw new AssistantError("nothing_to_undo");
 	const at = ctx.now.getTime();
+	// Check every record before the first restore. Retrying a partial restore skips completed rows.
+	const remaining = [];
 	for (const write of content.undo) {
-		if (write.previous === null) {
-			const current = await ctx.store.get(write.collection, write.id, (raw) => raw);
-			if (current !== null) await ctx.store.put(write.collection, write.id, current, at, true);
-		} else {
-			await ctx.store.put(write.collection, write.id, write.previous, at);
-		}
+		const current = await ctx.store.get(write.collection, write.id, (raw) => raw);
+		if (comparable(current) === comparable(write.previous)) continue;
+		if ("expected" in write && comparable(current) !== comparable(write.expected))
+			throw new AssistantError("nothing_to_undo");
+		remaining.push({ write, current });
+	}
+	for (const { write, current } of remaining) {
+		const accepted = await ctx.store.put(
+			write.collection,
+			write.id,
+			write.previous ?? current,
+			at,
+			write.previous === null,
+		);
+		if (!accepted) throw new AssistantError("nothing_to_undo");
 	}
 	const cards = content.cards.map((card) =>
 		card.kind === "change" && card.callId === callId ? { ...card, undone: true } : card,

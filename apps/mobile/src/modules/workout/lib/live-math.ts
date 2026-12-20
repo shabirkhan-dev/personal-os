@@ -1,6 +1,12 @@
+import type { SetDraft } from "./recovery";
 import type { Exercise } from "./library";
 
-type Pausable = { pausedAtMs: number | null; pausedMs: number; restUntilMs: number | null };
+type Pausable = {
+	draft?: SetDraft | null;
+	pausedAtMs: number | null;
+	pausedMs: number;
+	restUntilMs: number | null;
+};
 
 /**
  * Pauses or resumes a live session. Resuming adds the pause to the paused total and pushes a
@@ -13,6 +19,7 @@ export function togglePause<T extends Pausable>(live: T, nowMs: number): T {
 		...live,
 		pausedAtMs: null,
 		pausedMs: live.pausedMs + pause,
+		...(live.draft?.start ? { draft: { ...live.draft, start: live.draft.start + pause } } : {}),
 		restUntilMs: live.restUntilMs === null ? null : live.restUntilMs + pause,
 	};
 }
@@ -26,7 +33,7 @@ export function timedSeconds(exercise: Exercise, value: number): number | null {
 
 /** Whole seconds left on a countdown started at `startedAtMs`; 0 once it has run out. */
 export function secondsLeft(startedAtMs: number, totalS: number, nowMs: number): number {
-	return Math.max(0, Math.ceil(totalS - (nowMs - startedAtMs) / 1000));
+	return Math.max(0, Math.ceil(totalS - Math.max(0, nowMs - startedAtMs) / 1000));
 }
 
 /** Timed blocks (a 5 min warm-up, a run) are done, not counted, so they log no set. */

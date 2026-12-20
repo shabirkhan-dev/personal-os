@@ -1,3 +1,4 @@
+import { practiceGap } from "../lib/practice";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AiWorkingCard } from "@/components/ai-working-card";
@@ -105,6 +106,7 @@ export function InterviewPrepScreen({ id }: { id?: string }) {
 		startPrep(app, data.stories);
 	};
 
+	const gap = practiceGap(app, data.plan, data.sessions);
 	const done = prep ? prep.topics.filter((topic) => topic.done).length : 0;
 	const nextTopic = prep?.topics.find((topic) => !topic.done);
 	const interviewAt = app.interview ? new Date(app.interview.at) : null;
@@ -144,6 +146,25 @@ export function InterviewPrepScreen({ id }: { id?: string }) {
 				{app.role ? <MetaChip icon="Briefcase" label={app.role} /> : null}
 			</ScreenTitle>
 
+			{gap ? (
+				<View style={[styles.topics, { backgroundColor: colors.bgSurface }]}>
+					<PoText variant="title18">
+						{gap.partial ? "Resume" : "Practise"} · {gap.title}
+					</PoText>
+					<PoText variant="meta13" tone="textSecondary">
+						Week {gap.week}, day {gap.day} matches your application on {gap.matches.join(", ")}.{" "}
+						{gap.detail}
+					</PoText>
+					<PoText variant="meta13">
+						How would you use {gap.title} at {app.company}? Explain one trade-off and an example.
+					</PoText>
+					<PillButton
+						variant="secondary"
+						label="Open skill path"
+						onPress={careerRoutes.skillPath}
+					/>
+				</View>
+			) : null}
 			{job ? (
 				<AiWorkingCard
 					job={job}

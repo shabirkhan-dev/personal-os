@@ -252,7 +252,7 @@ export function HealthHomeView({ actionRequest }: HomeModuleViewProps) {
 		{
 			label: "Records",
 			icon: "Filled/Camera",
-			detail: data.records.length ? `${data.records.length} saved` : "Photo a paper",
+			detail: data.records.length ? `${data.records.length} saved` : "Documents and timeline",
 			onPress: healthRoutes.records,
 		},
 		{

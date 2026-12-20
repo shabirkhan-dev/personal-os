@@ -37,7 +37,7 @@ export type AssistantContent = { text: string; toolCalls?: ModelToolCall[] };
 export type ToolStatus = "pending" | "approved" | "declined" | "done" | "failed";
 
 /** A record as it was before a tool changed it; `previous: null` means the tool created it. */
-export type UndoWrite = { collection: string; id: string; previous: unknown };
+export type UndoWrite = { collection: string; id: string; previous: unknown; expected?: unknown };
 
 export type ToolContent = {
 	callId: string;

@@ -1,14 +1,8 @@
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useNow } from "@/lib/use-now";
-import { fundDream, unfundDream } from "../data/finance-actions";
+
 import { lineRoom, monthLimits } from "../lib/finance-math";
-import {
-	CATEGORIES,
-	CATEGORY_SHORT,
-	CATEGORY_TONES,
-	type Category,
-	type Entry,
-} from "../lib/finance-model";
+import { CATEGORIES, CATEGORY_SHORT, CATEGORY_TONES, type Category } from "../lib/finance-model";
 import { useFinance } from "./use-finance";
 
 export type FundingLine = {
@@ -21,7 +15,7 @@ export type FundingLine = {
 
 /**
  * What Wishlist needs from Finance to put money aside: the budget lines with room left this
- * month, and the transfer itself (see `fundDream`).
+ * month.
  */
 export function useDreamFunding() {
 	const data = useFinance();
@@ -41,16 +35,6 @@ export function useDreamFunding() {
 			.sort((a, b) => (a.category === "other" ? -1 : b.category === "other" ? 1 : b.room - a.room));
 	}, [settings, entries, now]);
 
-	const fund = useCallback(
-		(amount: number, from: Category, dream: string): Promise<Entry> =>
-			fundDream({ amount, from, dream }),
-		[],
-	);
-	const unfund = useCallback(
-		(entryId: string, amount: number, from: Category) => unfundDream({ entryId, amount, from }),
-		[],
-	);
-
 	return {
 		loading,
 		/** False until Finance's runway numbers are set; then the budget lines mean something. */
@@ -62,8 +46,6 @@ export function useDreamFunding() {
 		income: settings.monthlyIncome > 0 ? settings.monthlyIncome : settings.salary,
 		/** True while the pay is only expected (no monthly income yet). */
 		incomeExpected: settings.monthlyIncome <= 0 && settings.salary > 0,
-		fund,
-		unfund,
 	};
 }
 

@@ -1,3 +1,4 @@
+import { identity, distinct, selectedLimits } from "./reapply";
 import {
 	parseTemplateFile,
 	type TemplateFile,
@@ -24,7 +25,7 @@ import {
 	defaultSettings as defaultDailySettings,
 	type OwnId,
 } from "@/modules/daily/lib/daily-model";
-import { faithSettings } from "@/modules/faith/data/collections";
+import { challenges, faithCards, faithSettings } from "@/modules/faith/data/collections";
 import {
 	addCards,
 	saveSettings as saveFaithSettings,
@@ -99,7 +100,7 @@ function recipesOf(file: TemplateFile) {
 			// A photo on someone else's phone means nothing here; a web link does.
 			const image =
 				typeof item.image === "string" && item.image.startsWith("https://") ? item.image : null;
-			return parseMyRecipe({ ...item, id: `mine-${file.id}-${index}`.slice(0, 60), image });
+			return parseMyRecipe({ ...item, id: `mine-${file.id.slice(0, 48)}-${index}`, image });
 		})
 		.filter((recipe) => recipe !== null);
 }
@@ -153,7 +154,7 @@ function programsOf(file: TemplateFile): { program: ProgramDef; exercises: Catal
 			);
 			const known = new Set([...mine, ...[...exercises.values()].map((exercise) => exercise.id)]);
 			const program = parseProgram(
-				{ ...item, sessions, id: `${file.id}-${index}`.slice(0, 60), source: "custom" },
+				{ ...item, sessions, id: `${file.id.slice(0, 53)}-${index}`, source: "custom" },
 				(id) => known.has(id),
 			);
 			if (!program) return null;
@@ -178,6 +179,15 @@ function ownExercisesOf(file: TemplateFile): CatalogExercise[] {
 }
 
 function planOf(file: TemplateFile): RoutinePlan {
+	const plan = rawPlan(file);
+	return {
+		steps: distinct(plan.steps, (row) => identity(row.routine, row.name)),
+		products: distinct(plan.products, (row) => identity(row.name)),
+		habits: distinct(plan.habits, (row) => identity(row.name)),
+		areas: distinct(plan.areas, (row) => identity(row.name)),
+	};
+}
+function rawPlan(file: TemplateFile): RoutinePlan {
 	const raw = isObject(file.items[0]) ? file.items[0] : {};
 	return {
 		steps: list(raw.steps)
@@ -340,6 +350,16 @@ function previewOf(file: TemplateFile): PackItem[] {
 		case "care-routine": {
 			const plan = planOf(file);
 			return [
+				...plan.products.map((item, index) => ({
+					id: "product-" + index,
+					title: item.name,
+					subtitle: "Product",
+				})),
+				...plan.areas.map((item, index) => ({
+					id: "area-" + index,
+					title: item.name,
+					subtitle: "Area",
+				})),
 				...plan.steps.map((step, index) => ({
 					id: `step-${index}`,
 					title: step.name,
@@ -392,12 +412,15 @@ async function install(file: TemplateFile, ids: readonly string[]): Promise<void
 			return;
 		}
 		case "programs": {
+			const existing = new Set((await listItems(trainingExercises)).map((row) => row.id));
 			const now = new Date().toISOString();
 			const picked = programsOf(file).filter(({ program }) => ids.includes(program.id));
 			// The exercises first, so the programs find them.
 			await Promise.all(
 				picked.flatMap(({ exercises }) =>
-					exercises.map((exercise) => saveItem(trainingExercises, exercise)),
+					exercises
+						.filter((row) => !existing.has(row.id))
+						.map((exercise) => saveItem(trainingExercises, exercise)),
 				),
 			);
 			await Promise.all(
@@ -428,8 +451,14 @@ async function install(file: TemplateFile, ids: readonly string[]): Promise<void
 				listItems(careAreas),
 				listItems(careSettings),
 			]);
+			const plan = planOf(file);
 			await applyPlan(
-				planOf(file),
+				{
+					...plan,
+					steps: plan.steps.filter((_, i) => ids.includes("step-" + i)),
+					habits: plan.habits.filter((_, i) => ids.includes("habit-" + i)),
+					areas: plan.areas.filter((_, i) => ids.includes("area-" + i)),
+				},
 				{ steps, products, habits, areas },
 				"add",
 				settings[0] ?? defaultCareSettings(),
@@ -444,19 +473,30 @@ async function install(file: TemplateFile, ids: readonly string[]): Promise<void
 		case "budget": {
 			const settings = (await listItems(financeSettings))[0] ?? defaultFinanceSettings();
 			const budget = budgetOf(file);
+			const minimum = [
+				...settings.minimum,
+				...budget.minimum.filter((_, i) => ids.includes("min-" + i)),
+			];
+			if (minimum.length > 12)
+				throw new RangeError("Choose fewer items. The budget holds twelve minimum payments.");
 			await saveFinanceSettings({
 				...settings,
-				limits: { ...settings.limits, ...budget.limits },
-				minimum: budget.minimum.length ? budget.minimum : settings.minimum,
+				limits: selectedLimits(settings.limits, budget.limits, ids),
+				minimum,
 			});
 			return;
 		}
 		case "minimum": {
 			const settings = (await listItems(dailySettings))[0] ?? defaultDailySettings();
 			const fresh = minimumOf(file)
+				.filter((_, i) => ids.includes("own-" + i))
 				.filter((label) => !settings.own.some((item) => item.label === label))
 				.map((label) => ({ id: `c-${Date.now().toString(36)}${rand()}` as OwnId, label }));
-			const own = [...settings.own, ...fresh].slice(0, 12);
+			if (settings.own.length + fresh.length > 12 || settings.minimum.length + fresh.length > 7)
+				throw new RangeError(
+					"Choose fewer items. A minimum day holds seven active items and twelve custom items.",
+				);
+			const own = [...settings.own, ...fresh];
 			await saveItem(dailySettings, {
 				...settings,
 				setUp: true,
@@ -481,11 +521,137 @@ const ICON_OF: Record<TemplateKind, TemplatePack["icon"]> = {
 };
 
 /** Kinds where the person picks items, rather than adding the whole set. */
-const PICK: ReadonlySet<TemplateKind> = new Set(["recipes", "programs", "exercises", "flashcards"]);
+const PICK: ReadonlySet<TemplateKind> = new Set([
+	"recipes",
+	"programs",
+	"exercises",
+	"flashcards",
+	"minimum",
+	"budget",
+]);
 
+async function existingIds(file: TemplateFile, items: PackItem[]) {
+	const found = new Set<string>();
+	function mark(key: string, matched: boolean) {
+		if (matched) found.add(key);
+	}
+	switch (file.kind) {
+		case "recipes":
+		case "programs":
+		case "exercises": {
+			const rows =
+				file.kind === "recipes"
+					? await listItems(myRecipes)
+					: file.kind === "programs"
+						? await listItems(trainingPrograms)
+						: await listItems(trainingExercises);
+			for (const item of items)
+				mark(
+					item.id,
+					rows.some(
+						(row) =>
+							row.id === item.id ||
+							identity("name" in row ? row.name : row.title) === identity(item.title),
+					),
+				);
+			break;
+		}
+		case "flashcards": {
+			const cards = await listItems(faithCards);
+			for (const item of items)
+				mark(
+					item.id,
+					cards.some(
+						(row) => identity(row.front, row.back) === identity(item.title, item.subtitle),
+					),
+				);
+			break;
+		}
+		case "minimum": {
+			const settings = (await listItems(dailySettings))[0];
+			for (const item of items)
+				mark(item.id, !!settings?.own.some((row) => identity(row.label) === identity(item.title)));
+			break;
+		}
+		case "challenge": {
+			const active = (await listItems(challenges))[0];
+			if (active && identity(active.title) === identity(challengeOf(file)?.title ?? ""))
+				found.add("challenge");
+			break;
+		}
+		case "care-routine": {
+			const [steps, products, habits, areas] = await Promise.all([
+				listItems(careSteps),
+				listItems(careProducts),
+				listItems(careHabits),
+				listItems(careAreas),
+			]);
+			const plan = planOf(file);
+			plan.steps.forEach((item, i) =>
+				mark(
+					"step-" + i,
+					steps.some(
+						(row) => identity(row.routine, row.name) === identity(item.routine, item.name),
+					),
+				),
+			);
+			plan.products.forEach((item, i) =>
+				mark(
+					"product-" + i,
+					products.some((row) => identity(row.name) === identity(item.name)),
+				),
+			);
+			plan.habits.forEach((item, i) =>
+				mark(
+					"habit-" + i,
+					habits.some((row) => identity(row.name) === identity(item.name)),
+				),
+			);
+			plan.areas.forEach((item, i) =>
+				mark(
+					"area-" + i,
+					areas.some((row) => identity(row.name) === identity(item.name)),
+				),
+			);
+			break;
+		}
+		case "budget": {
+			const current = (await listItems(financeSettings))[0];
+			const budget = budgetOf(file);
+			for (const category of CATEGORIES)
+				mark(
+					"line-" + category,
+					!!budget.limits[category] && current?.limits[category] === budget.limits[category],
+				);
+			budget.minimum.forEach((item, i) =>
+				mark(
+					"min-" + i,
+					!!current?.minimum.some((row) => identity(row.label) === identity(item.label)),
+				),
+			);
+			break;
+		}
+		case "tasbih": {
+			const current = (await listItems(faithSettings))[0];
+			if (JSON.stringify(current?.tasbih) === JSON.stringify(phrasesOf(file)))
+				for (const item of items) found.add(item.id);
+			break;
+		}
+	}
+	return found;
+}
 /** A template file (made with AI, pasted, or shared) as a pack to preview and add. */
 export function packFromFile(file: TemplateFile): TemplatePack {
-	const items = previewOf(file);
+	const items = distinct(
+		distinct(previewOf(file), (row) => row.id),
+		(row) =>
+			file.kind === "flashcards"
+				? identity(row.title, row.subtitle)
+				: ["minimum", "budget", "recipes", "exercises", "programs"].includes(file.kind)
+					? identity(row.title)
+					: row.id,
+	);
+	const added = () => existingIds(file, items);
 	const pick = PICK.has(file.kind);
 	return {
 		id: file.id,
@@ -495,9 +661,22 @@ export function packFromFile(file: TemplateFile): TemplatePack {
 		icon: ICON_OF[file.kind],
 		items,
 		choose: pick ? "pick" : "all",
-		// A file is added as copies; adding again adds another copy.
-		added: async () => new Set<string>(),
-		add: (ids) => install(file, pick ? ids : items.map((item) => item.id)),
+		warning:
+			file.kind === "challenge"
+				? "Starting a new challenge replaces your current challenge and progress."
+				: file.kind === "tasbih"
+					? "This replaces your current Tasbih sequence."
+					: file.kind === "budget"
+						? "Only selected limits will change. Existing minimum payments are kept."
+						: undefined,
+		added,
+		add: async (ids) => {
+			const existing = await added();
+			const fresh = items
+				.filter((item) => !existing.has(item.id) && (!pick || ids.includes(item.id)))
+				.map((item) => item.id);
+			if (fresh.length) await install(file, fresh);
+		},
 		open: OPEN_OF[file.kind],
 		...(file.author ? { author: file.author } : {}),
 	};

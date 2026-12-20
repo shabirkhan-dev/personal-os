@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Icon } from "@/components/icons";
@@ -30,10 +29,7 @@ function planSentence(goals: readonly GoalId[]): RichPart[] {
 export default function GoalsScreen() {
 	const goals = useOnboardingStore((state) => state.goals);
 	const toggleGoal = useOnboardingStore((state) => state.toggleGoal);
-	const syncModulesWithGoals = useOnboardingStore((state) => state.syncModulesWithGoals);
-	// Modules picked by hand survive a visit here; only new goals re-recommend them.
-	const [goalsOnArrival] = useState(goals);
-	const goalsChanged = goals.join() !== goalsOnArrival.join();
+	const manual = useOnboardingStore((state) => state.manualModules);
 	const rows = [0, 2, 4, 6].map((start) => goalOptions.slice(start, start + 2));
 
 	return (
@@ -43,8 +39,12 @@ export default function GoalsScreen() {
 			title="What matters most?"
 			body={["Pick up to 3, in order. The first one matters most."]}
 			gap={18}
-			onContinue={goalsChanged ? syncModulesWithGoals : undefined}
 		>
+			{manual ? (
+				<PoText variant="meta13" tone="textSecondary">
+					Your module choices will stay as you set them. Review recommendations on the next step.
+				</PoText>
+			) : null}
 			<View style={styles.grid}>
 				{rows.map((row) => (
 					<View key={row[0].id} style={styles.row}>

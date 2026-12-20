@@ -1,6 +1,7 @@
+import { AppState } from "react-native";
 import { usePathname } from "expo-router";
 import { useEffect } from "react";
-import { type OnboardingRoute, routeForPathname } from "../lib/flow";
+import { isResumable, type OnboardingRoute, routeForPathname } from "../lib/flow";
 import { saveDraft } from "./draft-storage";
 import { useOnboardingProgress } from "./onboarding-progress";
 import { useOnboardingStore } from "./onboarding-store";
@@ -10,15 +11,17 @@ const SAVE_DELAY_MS = 300;
 let currentRoute: OnboardingRoute | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-function scheduleSave(): void {
+function flush() {
 	clearTimeout(timer);
-	timer = setTimeout(() => {
-		// Once onboarding is finished the saved answers take over; no draft to keep.
-		if (useOnboardingProgress.getState().completed) return;
-		saveDraft(useOnboardingStore.getState(), currentRoute).catch((error: unknown) =>
-			console.warn("[onboarding] could not save progress", error),
-		);
-	}, SAVE_DELAY_MS);
+	if (!currentRoute || useOnboardingProgress.getState().completed) return;
+	const state = useOnboardingStore.getState();
+	saveDraft(state, currentRoute, state.manualModules).catch((error: unknown) =>
+		console.warn("[onboarding] could not save progress", error),
+	);
+}
+function scheduleSave() {
+	clearTimeout(timer);
+	timer = setTimeout(flush, SAVE_DELAY_MS);
 }
 
 /**
@@ -30,16 +33,21 @@ export function useDraftAutosave(): void {
 
 	useEffect(() => {
 		const route = routeForPathname(pathname);
-		if (!route) return;
+		if (!route || !isResumable(route)) return;
 		currentRoute = route;
-		scheduleSave();
+		flush();
 	}, [pathname]);
 
 	useEffect(() => {
+		const subscription = AppState.addEventListener("change", (state) => {
+			if (state !== "active") flush();
+		});
 		const unsubscribe = useOnboardingStore.subscribe(scheduleSave);
 		return () => {
 			unsubscribe();
-			clearTimeout(timer);
+			subscription.remove();
+			flush();
+			currentRoute = null;
 		};
 	}, []);
 }

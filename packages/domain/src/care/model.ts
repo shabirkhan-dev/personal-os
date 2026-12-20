@@ -75,6 +75,8 @@ export type Step = {
 };
 
 export type Product = {
+	unavailable?: boolean;
+	reaction?: string;
 	id: string;
 	name: string;
 	area: Area;
@@ -284,6 +286,10 @@ export function parseProduct(raw: unknown): Product | null {
 		area: oneOf(raw.area, AREAS, "face"),
 		photo: /^(catalog:|file:\/\/|https:\/\/)/.test(photo) ? photo : null,
 		openedOn,
+		...(raw.unavailable === true ? { unavailable: true } : {}),
+		...(asString(raw.reaction, "").trim()
+			? { reaction: asString(raw.reaction, "").trim().slice(0, 250) }
+			: {}),
 		lastsDays: Math.min(730, Math.max(0, Math.round(asNumber(raw.lastsDays, 0)))),
 		price: Math.max(0, Math.round(asNumber(raw.price, 0))),
 		howTo: asString(raw.howTo, "").trim().slice(0, 600),
@@ -347,4 +353,18 @@ export function parseCheckIn(raw: unknown): CheckIn | null {
 				? raw.at
 				: `${id}T12:00:00.000Z`,
 	};
+}
+
+export function pauseReason(step: Step, products: readonly Product[]) {
+	if (!step.productId) return null;
+	const product = products.find((item) => item.id === step.productId);
+	if (!product) return "Product missing";
+	if (product.reaction) return "Reaction reported";
+	return product.unavailable ? "Out of stock" : null;
+}
+export function availableSteps(steps: readonly Step[], products: readonly Product[]) {
+	return steps.filter((step) => !pauseReason(step, products));
+}
+export function restocked(product: Product, today: string): Product {
+	return { ...product, openedOn: today, unavailable: false };
 }

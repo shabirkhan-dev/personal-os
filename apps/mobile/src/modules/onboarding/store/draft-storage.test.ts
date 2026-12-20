@@ -41,3 +41,9 @@ describe("flow", () => {
 		expect(previousRoute(onboardingRoutes.planReveal)).toBe(onboardingRoutes.reminders);
 	});
 });
+test("resume a manual minimal setup and infer legacy overrides", () => {
+	const answers = { goals: ["save-money"], modules: ["daily-life"] };
+	expect(parseDraft({ answers, route: onboardingRoutes.goals })?.manualModules).toBeTrue();
+	expect(parseDraft({ answers, manualModules: false })?.manualModules).toBeFalse();
+	expect(parseDraft({ answers: initialAnswers, manualModules: true })?.manualModules).toBeTrue();
+});

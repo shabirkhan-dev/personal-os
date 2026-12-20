@@ -71,7 +71,7 @@ export const askFinanceSchema = z
 						day: line(10),
 						title: line(60),
 						amount: rupees,
-						kind: z.enum(["spend", "income"]),
+						kind: z.enum(["spend", "income", "transfer", "refund"]),
 					})
 					.strict(),
 			)

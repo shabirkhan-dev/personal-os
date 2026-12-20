@@ -1,3 +1,4 @@
+import { pauseReason } from "../lib/care-model";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -26,7 +27,8 @@ export function RoutineScreen({ routine }: { routine: Routine }) {
 	const { steps, products, settings } = data;
 	const speaker = useSpeaker();
 	const list = stepsOn(steps, routine, today);
-	const all = steps.filter((step) => step.routine === routine);
+	const held = stepsOn(data.allSteps, routine, today).filter((step) => pauseReason(step, products));
+	const all = data.allSteps.filter((step) => step.routine === routine);
 	const [guided, setGuided] = useState(false);
 	const [open, setOpen] = useState<Step | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -86,7 +88,24 @@ export function RoutineScreen({ routine }: { routine: Routine }) {
 					{notice}
 				</PoText>
 			) : null}
-			{groups.length === 0 ? (
+			{!data.loading && held.length ? (
+				<Card>
+					<PoText variant="row15">Paused steps</PoText>
+					{held.map((step) => (
+						<PillButton
+							key={step.id}
+							label={step.name + " · " + pauseReason(step, products)}
+							variant="secondary"
+							onPress={() => careRoutes.step(routine, step.id)}
+						/>
+					))}
+					<PoText variant="meta13">
+						Choose a different product on a step or review availability on the shelf.
+					</PoText>
+					<PillButton label="Review shelf" variant="secondary" onPress={careRoutes.shelf} />
+				</Card>
+			) : null}
+			{groups.length === 0 && !held.length ? (
 				<Card>
 					<PoText variant="body15" tone="textSecondary">
 						{all.length === 0

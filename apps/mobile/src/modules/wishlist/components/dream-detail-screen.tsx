@@ -1,3 +1,4 @@
+import { useBuyingRoom } from "../hooks/use-buying-room";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -36,6 +37,7 @@ export function DreamDetailScreen({ id, openSave = false }: { id: string; openSa
 	const { colors } = usePoTheme();
 	const { data, stops, monthly, now } = useWishlistToday();
 	const savings = useDreamSavings();
+	const room = useBuyingRoom();
 	const [saveOpen, setSaveOpen] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -247,6 +249,19 @@ export function DreamDetailScreen({ id, openSave = false }: { id: string; openSa
 					value={monthly > 0 ? fullMoney(monthly) : "Set income in Roadmap"}
 					onPress={monthly > 0 ? undefined : wishlistRoutes.roadmap}
 				/>
+				{room && !got && dream.price > 0 ? (
+					<>
+						<PlanRow label="Room after bills and savings" value={fullMoney(room.available)} />
+						<PlanRow
+							label="Remaining gap today"
+							value={fullMoney(Math.max(0, left - room.available))}
+						/>
+						<PoText variant="meta13" tone="textSecondary">
+							Based on your budget, cash, recorded savings and unpaid bills over 30 days including
+							recent arrears. Excludes future pay and resale.
+						</PoText>
+					</>
+				) : null}
 				<PlanRow label="Months to go" value={months === null ? "–" : String(months)} />
 				<PlanRow
 					label="Ready around"

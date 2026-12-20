@@ -1,11 +1,17 @@
+import { extend } from "../lib/extension";
+import { ModePicker, emptyInput } from "./mode-picker";
+import { contextFor, type Adjustment } from "../lib/modes";
+import { ConstraintFields, type Constraints } from "./constraint-fields";
+import { orderWarnings } from "../lib/constraints";
 import { typicalMinutes } from "../lib/reflection";
 import { refreshDraft } from "../lib/replan";
 import { useCalendar } from "@/modules/calendar/hooks/use-calendar";
 import { minutesOf } from "@/modules/home/lib/module-day";
 import { todayTimeline } from "../lib/timeline";
 import { fixedTime, protectedTime } from "../lib/activity";
-import { collisions, propose, reconcilePlan, type Adjustment } from "../lib/replan";
-import { PRIORITIES } from "../lib/daily-model";
+import { collisions, propose, reconcilePlan } from "../lib/replan";
+import { restoreDraft } from "../lib/routines";
+import { CADENCES, type Routine, type PlanSnapshot, PRIORITIES } from "../lib/daily-model";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -27,7 +33,8 @@ import { dailyAiMessage, useDailyAi } from "../services/daily-ai";
 import { AgendaRow, Card } from "./daily-cards";
 import { DailyScreen } from "./daily-screen";
 
-type Draft = {
+type Draft = Constraints & {
+	cadence: Routine["cadence"] | null;
 	priority: (typeof PRIORITIES)[number];
 	fixed: boolean;
 	minimum: string;
@@ -43,7 +50,7 @@ type Draft = {
 export function PlanScreen() {
 	const daily = useDailyToday();
 	const calendar = useCalendar(daily.today, daily.today);
-	const { later } = useLocalSearchParams<{ later?: string }>();
+	const { later, extend: extension } = useLocalSearchParams<{ later?: string; extend?: string }>();
 	if (daily.data.loading || calendar.loading || daily.data.error)
 		return (
 			<DailyScreen>
@@ -52,32 +59,46 @@ export function PlanScreen() {
 				</PoText>
 			</DailyScreen>
 		);
-	return <PlanEditor key={daily.today} daily={daily} calendar={calendar} later={later} />;
+	return (
+		<PlanEditor
+			key={daily.today}
+			daily={daily}
+			calendar={calendar}
+			later={later}
+			extension={extension}
+		/>
+	);
 }
 
 function PlanEditor({
 	daily,
 	calendar,
 	later,
+	extension,
 }: {
 	daily: ReturnType<typeof useDailyToday>;
 	calendar: ReturnType<typeof useCalendar>;
 	later: string | undefined;
+	extension: string | undefined;
 }) {
 	const { colors } = usePoTheme();
 	const { data, sources, now, today, saved, log } = daily;
 	const [original] = useState(saved?.createdAt);
 	const stale = original !== saved?.createdAt;
-	const [edited, setEdited] = useState<Block[] | null>(null);
-	const blocks = edited ?? daily.blocks;
-	const [previous, setPrevious] = useState<Block[] | null>(null);
-	const setBlocks = (change: Block[] | ((value: Block[]) => Block[])) => {
-		setPrevious(blocks);
-		setEdited(typeof change === "function" ? change(blocks) : change);
+	const [edited, setEdited] = useState<PlanSnapshot | null>(null);
+	const { blocks, routines } = edited ?? daily;
+	const [previous, setPrevious] = useState<PlanSnapshot | null>(null);
+	const setBlocks = (change: Block[] | ((value: Block[]) => Block[]), nextRoutines = routines) => {
+		setPrevious({ blocks, routines });
+		setEdited({
+			blocks: typeof change === "function" ? change(blocks) : change,
+			routines: nextRoutines,
+		});
 	};
+	const [input, setInput] = useState(emptyInput);
 	const [mode, setMode] = useState<Adjustment>("Catch up");
-	const [target, setTarget] = useState(later);
-	const [preview, setPreview] = useState(Boolean(later));
+	const [target, setTarget] = useState(extension ?? later);
+	const [preview, setPreview] = useState(Boolean(target));
 	const [saving, setSaving] = useState(false);
 	const appointments = todayTimeline([], calendar.items, today, calendar.events).filter(
 		(row) => !row.allDay && !row.done,
@@ -89,19 +110,24 @@ function PlanEditor({
 	const [thinking, setThinking] = useState(false);
 	const ai = useDailyAi();
 	const items = withDone(blocks, sources, log?.activities);
-	const suggestion = propose(
-		blocks,
-		items,
-		appointments,
-		data.settings,
-		minutesOf(now),
-		mode,
-		target,
-	);
+	const suggestion =
+		extension && target
+			? extend(blocks, items, appointments, target, minutesOf(now), data.settings)
+			: propose(
+					blocks,
+					items,
+					appointments,
+					data.settings,
+					minutesOf(now),
+					mode,
+					target,
+					contextFor(mode, input),
+				);
 	const conflicts = collisions(
 		items.filter((item) => !item.done && item.activity?.state !== "skipped"),
 		appointments,
 	);
+	conflicts.push(...orderWarnings(items));
 	const typical = draft?.id ? typicalMinutes(data.logs, draft.id, today) : null;
 	const selected = items.find((item) => item.id === draft?.id);
 	const gaps = freeGaps(
@@ -118,6 +144,12 @@ function PlanEditor({
 		setNotice(null);
 		setDraft({
 			id: block.id,
+			place: block.place ?? "",
+			demand: block.demand ?? null,
+			preparation: String(block.preparation ?? ""),
+			recovery: String(block.recovery ?? ""),
+			after: block.after ?? "",
+			cadence: null,
 			priority: block.priority ?? "Important",
 			fixed: fixedTime(block),
 			minimum: block.minimumLength ? String(block.minimumLength) : "",
@@ -136,7 +168,17 @@ function PlanEditor({
 			setNotice("Give the block a name and a time like 14:30.");
 			return;
 		}
+		const preparation = Number(draft.preparation);
+		const recovery = Number(draft.recovery);
 		const length = Number(draft.length);
+		if (
+			[preparation, recovery].some((n) => !Number.isInteger(n) || n < 0 || n > 180) ||
+			minutes < preparation ||
+			minutes + length + recovery > 1440
+		) {
+			setNotice("Use 0–180 minutes for each buffer and keep both within today.");
+			return;
+		}
 		const minimum = Number(draft.minimum || draft.length);
 		const deadline = draft.deadline.trim() ? readClock(draft.deadline, false) : undefined;
 		if (
@@ -154,6 +196,11 @@ function PlanEditor({
 		}
 		const next: Block = {
 			id: draft.id ?? newId(),
+			...(draft.demand ? { demand: draft.demand } : {}),
+			...(draft.place.trim() ? { place: draft.place.trim().slice(0, 60) } : {}),
+			...(draft.after ? { after: draft.after } : {}),
+			...(preparation ? { preparation } : {}),
+			...(recovery ? { recovery } : {}),
 			priority: draft.priority,
 			fixed: draft.fixed,
 			...(draft.minimum ? { minimumLength: minimum } : {}),
@@ -164,8 +211,18 @@ function PlanEditor({
 			detail: `${MODULE_LABELS[draft.module]} · ${length >= 60 ? hoursLabel(length) : `${length} min`}`,
 			module: draft.module,
 		};
-		setBlocks((list) =>
-			[...list.filter((item) => item.id !== next.id), next].sort((a, b) => a.minutes - b.minutes),
+		const { after: _todayOnly, ...repeated } = next;
+		const nextRoutines =
+			draft.cadence && next.module === "daily-life"
+				? [
+						...routines.filter((rule) => rule.block.id !== next.id),
+						{ block: repeated, cadence: draft.cadence, weekday: now.getDay() },
+					]
+				: routines;
+		setBlocks(
+			(list) =>
+				[...list.filter((item) => item.id !== next.id), next].sort((a, b) => a.minutes - b.minutes),
+			nextRoutines,
 		);
 		setDraft(null);
 		setNotice(null);
@@ -174,7 +231,15 @@ function PlanEditor({
 	const use = () => {
 		if (saving || stale) return;
 		setSaving(true);
-		savePlan(today, reconcilePlan(blocks, draftPlan(sources, data.settings), minutesOf(now)))
+		savePlan(
+			today,
+			{
+				blocks: reconcilePlan(blocks, draftPlan(sources, data.settings), minutesOf(now)),
+				routines,
+			},
+			{ blocks: daily.blocks, routines: daily.routines },
+			original,
+		)
 			.then(() => {
 				haptics.success();
 				router.back();
@@ -194,6 +259,12 @@ function PlanEditor({
 				onPress: () =>
 					setDraft({
 						id: null,
+						place: "",
+						demand: null,
+						preparation: "",
+						recovery: "",
+						after: "",
+						cadence: null,
 						priority: "Important",
 						fixed: false,
 						minimum: "",
@@ -214,25 +285,23 @@ function PlanEditor({
 				title="Plan the day"
 			/>
 			<Card tone="accent">
-				<PoText variant="title18">{target ? "Find a later time" : "Adjust my day"}</PoText>
+				<PoText variant="title18">
+					{target ? (extension ? "Extend this block" : "Find a later time") : "Adjust my day"}
+				</PoText>
 				<PoText variant="meta13" tone="textSecondary">
-					Keep appointments, fixed blocks and completed work in place. Shorten only where you set a
-					minimum. Changes stay here until you save.
+					Keep appointments, fixed blocks, task order and buffers in place. Shorten only where you
+					set a minimum. Changes stay here until you save.
 				</PoText>
 				{!target ? (
-					<View style={styles.chips}>
-						{(["Catch up", "Busy", "Low energy"] as const).map((value) => (
-							<FilterChip
-								key={value}
-								label={value}
-								selected={mode === value}
-								onPress={() => {
-									setMode(value);
-									setPreview(false);
-								}}
-							/>
-						))}
-					</View>
+					<ModePicker
+						mode={mode}
+						input={input}
+						change={(value, fields) => {
+							setMode(value);
+							setInput(fields);
+							setPreview(false);
+						}}
+					/>
 				) : null}
 				{preview ? (
 					<>
@@ -275,6 +344,28 @@ function PlanEditor({
 						onPress={() => setPreview(true)}
 					/>
 				)}
+				{saved?.previous ? (
+					<PillButton
+						label="Preview previous save"
+						variant="secondary"
+						onPress={() => {
+							if (!saved.previous) return;
+							const restored = restoreDraft(
+								saved.previous,
+								blocks,
+								(log?.activities ?? []).map((item) => item.id),
+								draftPlan(sources, data.settings),
+								minutesOf(now),
+							);
+							setBlocks(restored.blocks, restored.routines);
+							setTarget(undefined);
+							setPreview(false);
+							setNotice(
+								"Previous plan loaded into the draft. Tracked activities and live commitments stay in place.",
+							);
+						}}
+					/>
+				) : null}
 				{previous ? (
 					<PillButton
 						label="Undo last edit"
@@ -310,6 +401,37 @@ function PlanEditor({
 					<AgendaRow key={item.id} item={item} onPress={() => edit(item)} />
 				))}
 			</Card>
+			{routines.length ? (
+				<Card>
+					<PoText variant="row15">Repeating personal routines</PoText>
+					<PoText variant="meta13">
+						Removing a block from today leaves future days unchanged. Stop a routine here and save
+						to end future repeats.
+					</PoText>
+					{routines.map((rule) => (
+						<View key={rule.block.id} style={styles.free}>
+							<PoText variant="body15">
+								{rule.block.title} · {clockOf(rule.block.minutes)} ·{" "}
+								{rule.cadence === "Weekly"
+									? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][
+											rule.weekday
+										]
+									: rule.cadence}
+							</PoText>
+							<PillButton
+								label={`Stop repeating ${rule.block.title}`}
+								variant="secondary"
+								onPress={() =>
+									setBlocks(
+										blocks,
+										routines.filter((other) => other.block.id !== rule.block.id),
+									)
+								}
+							/>
+						</View>
+					))}
+				</Card>
+			) : null}
 			{biggest ? (
 				<View style={[styles.free, { backgroundColor: colors.statusSuccessSubtle }]}>
 					<PoText variant="eyebrow11" tone="textSuccess">
@@ -491,6 +613,35 @@ function PlanEditor({
 								/>
 							))}
 						</View>
+						<ConstraintFields
+							draft={draft}
+							blocks={blocks}
+							change={(values) => setDraft({ ...draft, ...values })}
+						/>
+						{draft.module === "daily-life" ? (
+							<>
+								<PoText variant="row15">Apply these details to</PoText>
+								<View style={styles.chips}>
+									<FilterChip
+										label="Today only"
+										selected={!draft.cadence}
+										onPress={() => setDraft({ ...draft, cadence: null })}
+									/>
+									{CADENCES.map((cadence) => (
+										<FilterChip
+											key={cadence}
+											label={cadence}
+											selected={draft.cadence === cadence}
+											onPress={() => setDraft({ ...draft, cadence })}
+										/>
+									))}
+								</View>
+								<PoText variant="meta13">
+									Today only keeps any existing repeat schedule. Weekly repeats on this day of the
+									week.
+								</PoText>
+							</>
+						) : null}
 						{draft.id && !selected?.activity ? (
 							<PillButton
 								label="Remove from today"

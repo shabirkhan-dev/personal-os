@@ -134,7 +134,7 @@ export function followUpPlans(input: {
 	if (!settings.followUps) return [];
 	const done = new Set(marked.map((dose) => `${dose.medicineId}|${dose.day}|${dose.minutes}`));
 	const out: Planned[] = [];
-	for (let offset = 0; offset < days; offset += 1) {
+	for (let offset = -1; offset < days; offset += 1) {
 		const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
 		const key = dayKeyOf(day);
 		for (const dose of doses) {
@@ -164,7 +164,7 @@ export function withinBudget(plans: readonly Planned[], limit: number): Planned[
 	const repeating = plans.filter((plan) => !("at" in plan.when));
 	const once = plans
 		.filter((plan): plan is Planned & { when: { at: Date } } => "at" in plan.when)
-		.toSorted((a, b) => a.when.at.getTime() - b.when.at.getTime());
+		.sort((a, b) => a.when.at.getTime() - b.when.at.getTime());
 	return [...repeating, ...once.slice(0, Math.max(0, limit - repeating.length))];
 }
 

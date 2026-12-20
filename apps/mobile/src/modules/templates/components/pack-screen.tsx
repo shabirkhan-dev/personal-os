@@ -1,3 +1,4 @@
+import { showDialog } from "@/components/ui/dialog";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -35,16 +36,21 @@ function Pack({ pack }: { pack: TemplatePack }) {
 	const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
 	const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 	const [open, setOpen] = useState<string | null>(null);
+	const [ready, setReady] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	/** Set once something from this pack was added on this visit (a file can't tell what's added). */
 	const [didAdd, setDidAdd] = useState(false);
 
 	const refresh = useCallback(() => {
+		setReady(false);
 		pack
 			.added()
-			.then(setAdded)
-			.catch((error: unknown) => console.warn("[templates] could not read what's added", error));
+			.then((ids) => {
+				setAdded(ids);
+				setReady(true);
+			})
+			.catch(() => setNotice("Could not check existing items. Reopen this preview."));
 	}, [pack]);
 	useFocusEffect(refresh);
 
@@ -86,7 +92,12 @@ function Pack({ pack }: { pack: TemplatePack }) {
 			})
 			.catch((error: unknown) => {
 				console.error(`[templates] could not add ${pack.id}`, error);
-				setNotice("Couldn't add them on this phone. Try again.");
+				refresh();
+				setNotice(
+					error instanceof RangeError
+						? error.message
+						: "Could not add all items. Check what remains and try again.",
+				);
 			})
 			.finally(() => setBusy(false));
 	};
@@ -113,6 +124,11 @@ function Pack({ pack }: { pack: TemplatePack }) {
 				<PoText variant="body15" tone="textSecondary">
 					{pack.summary}
 				</PoText>
+				{pack.warning ? (
+					<PoText variant="meta13" tone="textWarning">
+						{pack.warning}
+					</PoText>
+				) : null}
 				{pack.author ? (
 					<PoText variant="meta13" tone="textTertiary">
 						{`Shared by ${pack.author}. Check it before you add it: it becomes your own copy.`}
@@ -163,7 +179,7 @@ function Pack({ pack }: { pack: TemplatePack }) {
 									<View style={styles.added}>
 										<Icon name="Line/Check" size={14} color={colors.statusSuccess} />
 										<PoText variant="meta13" tone="textSuccess">
-											Added
+											Already present
 										</PoText>
 									</View>
 								) : pack.choose === "all" ? null : (
@@ -209,9 +225,16 @@ function Pack({ pack }: { pack: TemplatePack }) {
 				) : null}
 				<PillButton
 					label={busy ? "Adding…" : label}
-					disabled={busy || toAdd.length === 0 || (pack.choose === "all" && didAdd)}
+					disabled={!ready || busy || toAdd.length === 0 || (pack.choose === "all" && didAdd)}
 					style={styles.button}
-					onPress={add}
+					onPress={() =>
+						pack.warning
+							? showDialog("Apply template?", pack.warning, [
+									{ text: "Cancel", style: "cancel" },
+									{ text: "Apply", onPress: add },
+								])
+							: add()
+					}
 				/>
 			</Footer>
 		</ModuleScreen>

@@ -30,17 +30,17 @@ describe("production hardening", () => {
 				c.set("config", loadConfig(c.env));
 				await next();
 			})
-			.get("/boom", () => {
+			.get("/boom/:id", () => {
 				throw new Error("unexpected");
 			});
 		failing.onError(onError);
 		try {
-			const quiet = await failing.request("/boom", {}, testEnv());
+			const quiet = await failing.request("/boom/example-id", {}, testEnv());
 			expect(quiet.status).toBe(500);
 			expect(sent).toEqual([]);
 
 			const loud = await failing.request(
-				"/boom",
+				"/boom/example-id",
 				{},
 				testEnv({ SENTRY_DSN: "https://key@o1.ingest.sentry.io/123" }),
 			);
@@ -48,6 +48,7 @@ describe("production hardening", () => {
 			await vi.waitFor(() =>
 				expect(sent).toEqual(["https://o1.ingest.sentry.io/api/123/envelope/"]),
 			);
+			expect(String(fetchSpy.mock.calls[0]?.[1]?.body)).toContain("/boom/:id");
 		} finally {
 			fetchSpy.mockRestore();
 		}

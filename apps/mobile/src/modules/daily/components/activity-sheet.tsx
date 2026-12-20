@@ -87,6 +87,16 @@ export function ActivitySheet({
 							? action("Pause", "paused", true)
 							: action(activity ? "Resume" : "Start", "running", true)}
 						{action("Finish block", "completed")}
+						{!fixedTime(item) && activity?.state === "running" ? (
+							<PillButton
+								label="Preview 15 more minutes"
+								variant="secondary"
+								onPress={() => {
+									close();
+									router.push({ pathname: "/daily/plan", params: { extend: item.id } });
+								}}
+							/>
+						) : null}
 						{!fixedTime(item) && activity?.state !== "running" ? (
 							<PillButton
 								label="Find a later time"

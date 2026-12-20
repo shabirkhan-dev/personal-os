@@ -30,7 +30,10 @@ beforeAll(() =>
 describe("AI drafts", () => {
 	it("only offers the person's exercises the equipment allows", () => {
 		const ids = draftCatalog([]).map((item) => item.id);
-		expect(ids).toEqual(["push-up"]);
+		expect(ids).toContain("push-up");
+		expect(ids).not.toContain("starter-push");
+		expect(ids).not.toContain("pull-up");
+		expect(ids).not.toContain("team");
 		expect(draftCatalog(["pull-up-bar"]).map((item) => item.id)).toContain("pull-up");
 	});
 

@@ -112,6 +112,8 @@ export function substitute(
 	const options = allExercises().filter(
 		(candidate) =>
 			candidate.pattern === exercise.pattern &&
+			candidate.unit === exercise.unit &&
+			!!candidate.each === !!exercise.each &&
 			candidate.id !== exercise.id &&
 			canDo(candidate, equipment),
 	);

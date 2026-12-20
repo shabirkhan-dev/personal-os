@@ -1,5 +1,5 @@
 import { listItems, removeItem, saveItem } from "@/lib/db/collection";
-import { newId } from "@/lib/day";
+import { dayKey, newId } from "@/lib/day";
 import { deleteJson, readJson } from "@/lib/storage/json-file";
 import { asArray, asNumber, asString, isRecord } from "@/lib/storage/parse";
 import { estimateKcal } from "../lib/kcal";
@@ -55,10 +55,16 @@ export async function setUp(
 	daysPerWeek: number,
 	now = new Date(),
 ): Promise<void> {
-	const next: TrainingSettings = { ...settings, setUp: true, sports: [...sports], daysPerWeek };
+	const next: TrainingSettings = {
+		...settings,
+		setUp: true,
+		starterWeek: true,
+		sports: [...sports],
+		daysPerWeek,
+	};
 	const days = weekDays(now);
 	await saveItem(trainingSettings, next);
-	await savePlan(days[0] ?? "", buildWeek(next, days), now);
+	await savePlan(days[0] ?? "", buildWeek(next, days, dayKey(now)), now);
 }
 
 /** The week's slots: the active program's week while it runs, else the free week by sport. */
@@ -145,7 +151,7 @@ export async function endProgram(settings: TrainingSettings, now = new Date()): 
 	const next: TrainingSettings = { ...settings, program: null };
 	const days = weekDays(now);
 	await saveItem(trainingSettings, next);
-	await savePlan(days[0] ?? "", buildWeek(next, days), now);
+	await savePlan(days[0] ?? "", buildWeek(next, days, dayKey(now)), now);
 }
 
 export function saveProgram(program: ProgramDef): Promise<void> {

@@ -75,14 +75,13 @@ export function TodayCard({
 	onStart: () => void;
 }) {
 	const { colors } = usePoTheme();
-	const detail =
-		template.sport === "running"
-			? `${template.distanceKm ?? 5} km · about ${template.minutes} min`
-			: template.sport === "boxing"
-				? `${template.rounds} × ${template.roundMin} min rounds`
-				: template.id.startsWith("a:")
-					? `${template.minutes} min · tap play to log it`
-					: `${template.exercises.length} ${template.exercises.length === 1 ? "exercise" : "exercises"} · ${template.minutes} min`;
+	const detail = template.distanceKm
+		? `${template.distanceKm} km · about ${template.minutes} min`
+		: template.rounds
+			? `${template.rounds} × ${template.roundMin} min rounds`
+			: template.id.startsWith("a:")
+				? `${template.minutes} min · tap play to log it`
+				: `${template.exercises.length} ${template.exercises.length === 1 ? "exercise" : "exercises"} · ${template.minutes} min`;
 	return (
 		<Pressable
 			accessibilityRole="button"
@@ -288,6 +287,8 @@ const PICKABLE: readonly { sport: Sport; photo: string }[] = [
 	{ sport: "calisthenics", photo: "handstand" },
 	{ sport: "running", photo: "mountain-run" },
 	{ sport: "boxing", photo: "shadow-boxing" },
+	{ sport: "gym", photo: "gym" },
+	{ sport: "swimming", photo: "swimming" },
 	{ sport: "yoga", photo: "yoga" },
 ];
 

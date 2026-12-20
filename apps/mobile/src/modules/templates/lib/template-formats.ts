@@ -25,6 +25,8 @@ export type TemplateFormat = {
 	example: unknown[];
 };
 
+const VISUALS =
+	'Include a short custom category and a media object for every exercise. Generate an original, simple exercise pictogram as media.drawing, an array of 1–16 polylines. Each line contains 2–24 pairs of x,y coordinates flattened into numbers from 0 to 100, origin at top left. Example for a plank {"category":"Core","media":{"drawing":[[10,70,65,42,67,70,78,70],[75,37,81,42,76,48,70,43,75,37]]}}. No SVG or markup. Optional media.image and media.animation are direct HTTPS image links and media.video is a Google Drive file link. Only use real links supplied by the user.';
 const SLOTS = "breakfast, lunch, snack, dinner, bed";
 const PATTERNS =
 	"push, vertical-push, dip, pull, row, lever, squat, hinge, lunge, core, handstand, conditioning, mobility, run, boxing, sport, gym";
@@ -71,7 +73,7 @@ export const TEMPLATE_FORMATS: readonly TemplateFormat[] = [
 		icon: "Dumbbell",
 		what: "A program of sessions over weeks, with the exercises it needs.",
 		ask: "an 8-week calisthenics program for a first pull-up, 3 days a week, no gym",
-		fields: `One item: { title, goal, summary, kind (hybrid, strength, skill, running, boxing, conditioning, recovery or gym), weeks (2-16), level (beginner, intermediate or advanced), equipment (any of: ${EQUIPMENT}), exercises [every exercise used: { id (lowercase-with-dashes), name, pattern (one of: ${PATTERNS}), unit (reps, s or min), level (1-10), equipment, each (true if done per side), weighted (true for loaded lifts), cues [three short tips] }], sessions [{ key, title, sport (calisthenics, running, boxing, yoga, gym), focus (upper, lower, full, run, boxing, skill, conditioning, mobility), minutes, effort (1-10), items [{ kind: "exercise", exercise (an id from exercises), sets, range [low, high] (reps, seconds or minutes by the exercise's unit), restS }] }], schedule { "<days a week>": [session keys in order] }, deloadEvery (e.g. 4, or null), testWeeks (true to test maximums in week 1 and the last week) }.`,
+		fields: `One item: { title, goal, summary, kind (hybrid, strength, skill, running, boxing, conditioning, recovery or gym), weeks (2-16), level (beginner, intermediate or advanced), equipment (any of: ${EQUIPMENT}), exercises [every exercise used: { id (lowercase-with-dashes), name, pattern (one of: ${PATTERNS}), unit (reps, s or min), level (1-10), equipment, each (true if done per side), weighted (true for loaded lifts), cues [three short tips] }], sessions [{ key, title, sport (calisthenics, running, boxing, yoga, gym, swimming, walk, cycle, other), focus (upper, lower, full, run, boxing, skill, conditioning, mobility), minutes, effort (1-10), items [{ kind: "exercise", exercise (an id from exercises), sets, range [low, high] (reps, seconds or minutes by the exercise's unit), restS }] }], schedule { "<days a week>": [session keys in order] }, deloadEvery (e.g. 4, or null), testWeeks (true to test maximums in week 1 and the last week) }.`,
 		example: [
 			{
 				title: "First pull-up",
@@ -277,6 +279,7 @@ export function templatePrompt(kind: TemplateKind, want: string): string {
 		"Reply with ONLY the JSON, no other text, in exactly this shape:",
 		JSON.stringify(shape, null, 1),
 		`Each item in "items": ${format.fields}`,
+		...(kind === "programs" || kind === "exercises" ? [VISUALS] : []),
 		"Keep the example's field names exactly; replace the example items with your own. The example is short on purpose: make as many items, sessions and exercises as the request really needs.",
 		`What I want: ${want.trim() || format.ask}`,
 	].join("\n\n");

@@ -27,6 +27,9 @@ function parseReport(raw: unknown): SyncReport | null {
 	}
 	return {
 		found,
+		missingAccess: Array.isArray(raw.missingAccess)
+			? raw.missingAccess.filter((item) => item === "sleep" || item === "steps")
+			: [],
 		saved: count(raw.saved),
 		allowed: count(raw.allowed),
 		failed: Array.isArray(raw.failed)

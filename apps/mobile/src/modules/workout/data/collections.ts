@@ -10,7 +10,10 @@ export const trainingSessions = defineCollection("training-sessions", parseSessi
 export const trainingPlans = defineCollection("training-plans", parsePlan);
 export const trainingSkills = defineCollection("training-skills", parseSkill);
 /** Programs people design, by hand or with AI. */
-export const trainingPrograms = defineCollection("training-programs", parseProgram);
+export const trainingPrograms = defineCollection("training-programs", (raw) =>
+	// Collections hydrate independently. Resolve exercise references when building the session.
+	parseProgram(raw, (id) => id.length > 0 && id.length <= 60),
+);
 /** Each chain's or exercise's level, moved on by every program session. */
 export const trainingProgress = defineCollection("training-progress", parseProgress);
 /** Activities people define: football, swimming, a climbing night. */

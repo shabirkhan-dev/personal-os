@@ -1,18 +1,18 @@
 import { showDialog } from "@/components/ui/dialog";
 import { router } from "expo-router";
-import { templateById } from "../lib/library";
+import { type Template, templateById } from "../lib/library";
 import { useLiveSession } from "./live-store";
 
 /** Starts a session from its template and opens the right screen: rounds for boxing, sets otherwise. */
-export function startSession(templateId: string, now = Date.now()): void {
+export function startSession(templateId: string, now = Date.now(), custom?: Template): void {
 	const store = useLiveSession.getState();
 	if (!store.hydrated) {
-		void store.hydrate().then(() => startSession(templateId, now));
+		void store.hydrate().then(() => startSession(templateId, now, custom));
 		return;
 	}
 	const live = store.data;
 	const template =
-		(live?.template === templateId ? live.snapshot : null) ?? templateById(templateId);
+		(live?.template === templateId ? live.snapshot : null) ?? custom ?? templateById(templateId);
 	if (!template) return;
 	if (live && live.template !== templateId) {
 		const active = live.snapshot ?? templateById(live.template);
@@ -28,7 +28,7 @@ export function startSession(templateId: string, now = Date.now()): void {
 					onPress: () => {
 						if (useLiveSession.getState().data?.startedAtMs !== live.startedAtMs) return;
 						endLive();
-						startSession(templateId);
+						startSession(templateId, Date.now(), custom);
 					},
 				},
 			],
@@ -48,7 +48,7 @@ export function startSession(templateId: string, now = Date.now()): void {
 			snapshot: template,
 		}));
 	}
-	router.push(template.sport === "boxing" ? "/training/boxing" : "/training/live");
+	router.push(template.rounds ? "/training/boxing" : "/training/live");
 }
 
 export function endLive(): void {

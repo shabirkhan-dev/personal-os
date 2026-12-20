@@ -1,5 +1,5 @@
 import { addDays, dayKey } from "@/lib/day";
-import { templateById } from "./library";
+import { QUICK, templateById } from "./library";
 import type { PlanSlot, Session, Sport, TrainingSettings, WeekPlan } from "./training-model";
 
 /** The numbers behind Training's screens. Pure, so they're tested without a phone. */
@@ -26,25 +26,48 @@ export const SPREAD: Record<number, number[]> = {
 	7: [0, 1, 2, 3, 4, 5, 6],
 };
 
-/**
- * The week without a program: every day open (rest) until the person starts a program of their
- * own; their activities fill in through `rebalance`/program weeks.
- */
-export function buildWeek(_settings: TrainingSettings, days: readonly string[]): PlanSlot[] {
-	return days.map((day) => ({ day, template: null, movedFrom: null }));
+/** Keep existing free weeks blank. A first week starts today, never in the past. */
+export function buildWeek(
+	settings: TrainingSettings,
+	days: readonly string[],
+	start?: string,
+): PlanSlot[] {
+	const choices = settings.starterWeek
+		? settings.sports.flatMap((sport) => QUICK.filter((item) => item.sport === sport))
+		: [];
+	const first = start ? Math.max(0, days.indexOf(start)) : 0;
+	const remaining = days.length - first;
+	const count = Math.min(remaining, settings.daysPerWeek);
+	const indices = !start
+		? (SPREAD[count] ?? [])
+		: Array.from({ length: count }, (_, i) => first + Math.floor((i * remaining) / count));
+	return days.map((day, index) => {
+		const pos = indices.indexOf(index);
+		return {
+			day,
+			template: pos < 0 || !choices.length ? null : (choices[pos % choices.length]?.id ?? null),
+			movedFrom: null,
+		};
+	});
 }
 
 export type SlotState = "done" | "missed" | "today" | "planned" | "rest";
 
 /** A session counts for a slot when it's the same template, or the same sport, that day. */
 export function sessionFor(slot: PlanSlot, sessions: readonly Session[]): Session | null {
+	if (!slot.template) return null;
 	const template = templateById(slot.template);
 	return (
 		sessions.find(
 			(session) =>
 				dayKey(new Date(session.startedAt)) === slot.day &&
 				(session.template === slot.template ||
-					(template !== undefined && session.sport === template.sport)),
+					(session.activity && slot.template === "a:" + session.activity) ||
+					(!session.template &&
+						!session.activity &&
+						template !== undefined &&
+						session.sport === template.sport &&
+						(!template.id.startsWith("a:") || template.id.startsWith("a:sport:")))),
 		) ?? null
 	);
 }
@@ -85,12 +108,17 @@ export function weekCount(
 	sessions: readonly Session[],
 	days: readonly string[],
 ) {
-	const goal = plan
-		? plan.slots.filter((slot) => slot.template && slot.template !== "mobility").length
-		: 0;
-	const done = sessions.filter(
-		(session) => days.includes(dayKey(new Date(session.startedAt))) && session.sport !== "walk",
-	).length;
+	const targets =
+		plan?.slots.filter(
+			(slot) =>
+				slot.template &&
+				slot.template !== "mobility" &&
+				!plan.slots.some((other) => other.movedFrom === slot.day),
+		) ?? [];
+	const goal = targets.length;
+	const done = goal
+		? targets.filter((slot) => sessionFor(slot, sessions)).length
+		: sessions.filter((session) => days.includes(dayKey(new Date(session.startedAt)))).length;
 	return { done, goal };
 }
 

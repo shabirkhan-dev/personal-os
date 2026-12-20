@@ -10,7 +10,12 @@ export type StoreStatus = "ready" | "needs-app" | "unsupported";
  * What one read found. `allowed` is how many data types the person let Health read; `failed`
  * names the ones that errored, so one broken type doesn't hide the rest.
  */
-export type StoreRead = { readings: Reading[]; allowed: number; failed: string[] };
+export type StoreRead = {
+	readings: Reading[];
+	allowed: number;
+	missingAccess?: string[];
+	failed: string[];
+};
 
 export type HealthStore = {
 	/** "Health Connect" or "Apple Health", for the screens. */

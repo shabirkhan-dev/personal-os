@@ -117,7 +117,11 @@ const slug = (value: string) =>
  * is reused; the rest get fresh ids so they never clash with theirs.
  */
 function exercisesFrom(raws: readonly unknown[], fileId: string): Map<string, CatalogExercise> {
-	const byName = new Map(allExercises().map((exercise) => [exercise.name.toLowerCase(), exercise]));
+	const byName = new Map(
+		allExercises()
+			.filter((item) => item.custom)
+			.map((exercise) => [exercise.name.toLowerCase(), exercise]),
+	);
 	const out = new Map<string, CatalogExercise>();
 	raws.forEach((raw, index) => {
 		if (!isObject(raw)) return;
@@ -327,7 +331,14 @@ function previewOf(file: TemplateFile): PackItem[] {
 				id: exercise.id,
 				title: exercise.name,
 				subtitle: `${exercise.pattern} · level ${exercise.level}${exercise.equipment.length ? ` · ${exercise.equipment.join(", ")}` : ""}`,
-				detail: exercise.cues.filter(Boolean),
+				detail: [
+					...exercise.cues.filter(Boolean),
+					...(exercise.media?.drawing ? ["Offline illustration"] : []),
+					...(exercise.media?.image || exercise.media?.animation
+						? ["Loads an external image"]
+						: []),
+					...(exercise.media?.video ? ["Drive video"] : []),
+				],
 			}));
 		case "flashcards":
 			return cardsOf(file).map((card, index) => ({

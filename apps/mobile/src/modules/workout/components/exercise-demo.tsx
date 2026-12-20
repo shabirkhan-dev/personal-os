@@ -1,8 +1,10 @@
+import { useState } from "react";
+import type { ExerciseMedia } from "../lib/exercise-guide";
 import { Image as RemoteImage } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { usePoTheme } from "@/theme";
-import { useGuide } from "../hooks/use-catalog";
+import { useCatalog, useGuide } from "../hooks/use-catalog";
 import { TrainingImage } from "./training-image";
 
 /**
@@ -12,25 +14,31 @@ import { TrainingImage } from "./training-image";
 export function ExerciseDemo({
 	name,
 	photo,
+	media,
 	height,
 	radius = 28,
 }: {
 	name: string;
 	photo: string;
+	media?: ExerciseMedia;
 	height: number;
 	radius?: number;
 }) {
 	const { colors } = usePoTheme();
 	const reduceMotion = useReducedMotion();
 	const guide = useGuide(name);
-	const remote = guide?.media?.animation ?? guide?.media?.image;
+	const pattern = useCatalog((state) => state.byName.get(name)?.pattern);
+	const [failed, setFailed] = useState("");
+	const source = media ?? guide?.media;
+	const remote = source?.animation ?? source?.image;
 	const box = [styles.box, { height, borderRadius: radius, backgroundColor: colors.bgSubtle }];
 	const label = `${name} demonstration`;
 
-	if (remote) {
+	if (remote && failed !== remote) {
 		return (
 			<View style={box} accessible accessibilityRole="image" accessibilityLabel={label}>
 				<RemoteImage
+					onError={() => setFailed(remote)}
 					source={{ uri: remote }}
 					contentFit="cover"
 					autoplay={!reduceMotion}
@@ -41,7 +49,15 @@ export function ExerciseDemo({
 			</View>
 		);
 	}
-	return <TrainingImage photo={photo} size={height} fill radius={radius} />;
+	return (
+		<TrainingImage
+			photo={name === "Easy freestyle" ? "swimming" : (pattern ?? photo)}
+			drawing={source?.drawing}
+			size={height}
+			fill
+			radius={radius}
+		/>
+	);
 }
 
 /** A small still of the exercise for lists: the person's photo or animation, or a plain tile. */
@@ -58,6 +74,8 @@ export function ExerciseThumb({
 }) {
 	const { colors } = usePoTheme();
 	const guide = useGuide(name);
+	const pattern = useCatalog((state) => state.byName.get(name)?.pattern);
+	const [failed, setFailed] = useState("");
 	const style = {
 		width: size,
 		height: size,
@@ -65,9 +83,10 @@ export function ExerciseThumb({
 		backgroundColor: colors.bgSubtle,
 	};
 	const remote = guide?.media?.image ?? guide?.media?.animation;
-	if (remote) {
+	if (remote && failed !== remote) {
 		return (
 			<RemoteImage
+				onError={() => setFailed(remote)}
 				source={{ uri: remote }}
 				contentFit="cover"
 				autoplay={false}
@@ -77,7 +96,14 @@ export function ExerciseThumb({
 			/>
 		);
 	}
-	return <TrainingImage photo={photo} size={size} radius={radius} />;
+	return (
+		<TrainingImage
+			photo={name === "Easy freestyle" ? "swimming" : (pattern ?? photo)}
+			drawing={guide?.media?.drawing}
+			size={size}
+			radius={radius}
+		/>
+	);
 }
 
 const styles = StyleSheet.create({

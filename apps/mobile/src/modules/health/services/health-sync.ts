@@ -13,6 +13,7 @@ export type SyncReport = {
 	found: Partial<Record<ReadingKind, number>>;
 	saved: number;
 	allowed: number;
+	missingAccess?: string[];
 	failed: string[];
 };
 
@@ -29,5 +30,11 @@ export async function syncHealthStore(now = new Date()): Promise<SyncReport> {
 		// oxlint-disable-next-line eslint/no-await-in-loop -- the record store writes one at a time
 		await saveItem(healthReadings, reading);
 	}
-	return { ...report, saved: writes.length, allowed: read.allowed, failed: read.failed };
+	return {
+		...report,
+		saved: writes.length,
+		allowed: read.allowed,
+		missingAccess: read.missingAccess,
+		failed: read.failed,
+	};
 }

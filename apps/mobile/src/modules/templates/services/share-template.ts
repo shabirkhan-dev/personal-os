@@ -65,7 +65,9 @@ export function shareProgram(program: ProgramDef): Promise<void> {
 	const exercises = [...ids]
 		.map((id) => exerciseById(id))
 		.filter((exercise) => exercise !== null)
-		.map(({ photo: _p, media: _m, custom: _c, ...exercise }) => exercise);
+		.map(({ photo: _p, media, custom: _c, ...exercise }) =>
+			media?.drawing ? Object.assign(exercise, { media: { drawing: media.drawing } }) : exercise,
+		);
 	return share(
 		make("programs", program.title, program.summary || program.goal, [{ ...rest, exercises }]),
 	);

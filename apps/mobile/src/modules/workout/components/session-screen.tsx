@@ -65,7 +65,9 @@ export function SessionScreen({ id }: { id: string }) {
 	// Holds read "30 s"; reps stay bare numbers.
 	const grouped = new Map<string, string[]>();
 	for (const set of session.sets) {
-		const value = set.unit === "s" ? `${set.value} s` : String(set.value);
+		const value =
+			(set.unit === "s" ? `${set.value} s` : String(set.value)) +
+			(set.kg !== undefined ? ` × ${set.kg} kg` : "");
 		grouped.set(set.exercise, [...(grouped.get(set.exercise) ?? []), value]);
 	}
 	const fastest = Math.min(...session.splits);

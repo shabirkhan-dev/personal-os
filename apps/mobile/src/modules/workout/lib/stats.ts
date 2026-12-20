@@ -121,7 +121,12 @@ export function adherence(
 		const days = weekDays(addDays(now, -7 * (weeks - 1 - index)));
 		const monday = days[0] ?? today;
 		const plan = plans.find((item) => item.id === monday);
-		const slots = (plan?.slots ?? []).filter((slot) => slot.template && slot.day <= today);
+		const slots = (plan?.slots ?? []).filter(
+			(slot) =>
+				slot.template &&
+				slot.day <= today &&
+				!plan?.slots.some((other) => other.movedFrom === slot.day),
+		);
 		return {
 			monday,
 			planned: slots.length,
@@ -240,7 +245,9 @@ export function readiness(input: {
 			reasons.push(`Slept ${hours.toFixed(1)} h`);
 		}
 	}
-	const recent = [...sessions]
+	const cutoff = addDays(now, -7).getTime();
+	const recent = sessions
+		.filter((s) => Date.parse(s.startedAt) >= cutoff && Date.parse(s.startedAt) <= now.getTime())
 		.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 		.slice(0, 3)
 		.map((session) => session.feel)
@@ -262,7 +269,7 @@ export function readiness(input: {
 	if (streak >= 5) {
 		score -= 20;
 		reasons.push(`${streak} days in a row`);
-	} else if (streak === 0 && sessions.length > 0) {
+	} else if (streak === 0 && recent.length > 0) {
 		score += 5;
 		reasons.push("Rested yesterday");
 	}

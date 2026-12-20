@@ -1,3 +1,7 @@
+import { PhoneHealthCard } from "@/modules/health/components/phone-health-card";
+import { QuickStart } from "./quick-start";
+import { useLiveSession } from "../hooks/live-store";
+import { PillButton } from "@/components/ui/pill-button";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { AiWorkingCard } from "@/components/ai-working-card";
@@ -22,6 +26,7 @@ import { parseTrainingLine } from "../lib/parse-training-line";
 import {
 	personalBests,
 	sessionLine,
+	sessionFor,
 	sessionsOnDay,
 	sessionsOnDays,
 	slotState,
@@ -48,6 +53,17 @@ import { ActivityEditorSheet } from "./activity-editor-sheet";
 import { LogSheet } from "./log-sheet";
 import { ActiveProgramCard, ProgramPromptCard } from "./program-cards";
 
+const source = (id?: string | null) =>
+	id === "health-connect"
+		? "Health Connect"
+		: id === "healthkit"
+			? "Apple Health"
+			: id === "daily"
+				? "Daily Life"
+				: id === "manual"
+					? "Health"
+					: "iPhone";
+
 const ASK_STEPS = ["Reading your week", "Checking recent sessions", "Writing an answer"] as const;
 const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -64,7 +80,17 @@ const toggle = <T,>(list: readonly T[], value: T): T[] =>
  * bests and the tools.
  */
 export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
-	const { data, now, today, week, plan, template, count, active } = useTrainingToday();
+	const {
+		data,
+		now,
+		today,
+		week,
+		plan,
+		slot: todaySlot,
+		template,
+		count,
+		active,
+	} = useTrainingToday();
 	const { settings, sessions } = data;
 	const weightKg = useOnboardingStore((state) => state.weightKg);
 	const { history } = useStepHistory();
@@ -75,6 +101,7 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 	const startJob = useAiJobs((state) => state.start);
 	const retryJob = useAiJobs((state) => state.retry);
 	const dismissJob = useAiJobs((state) => state.dismiss);
+	const [devices, setDevices] = useState(false);
 	const [notice, setNotice] = useState<string | null>(null);
 	const [logged, setLogged] = useState<{ quote: string; session: Session } | null>(null);
 	const [logging, setLogging] = useState(false);
@@ -91,9 +118,11 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 		setLogging(true);
 	};
 	const start = () => {
-		if (template?.id.startsWith("a:")) openLog(template.id.slice(2));
+		const live = useLiveSession.getState().data;
+		if (live) startSession(live.template);
+		else if (template?.id.startsWith("a:")) openLog(template.id.slice(2));
 		else if (template) startSession(template.id);
-		else trainingRoutes.plan();
+		else trainingRoutes.exercises();
 	};
 
 	const lastRequest = useRef(actionRequest);
@@ -271,32 +300,9 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 
 	if (data.error) return <ReadError name="Training" />;
 
-	if (!data.loading && !settings.setUp) {
-		return (
-			<>
-				<SetupCard
-					sports={sports}
-					days={days}
-					busy={building}
-					onPrograms={trainingRoutes.programs}
-					onActivity={() => setEditingActivity("new")}
-					onSport={(sport) => setSports((list) => toggle(list, sport))}
-					onDays={setDays}
-					onBuild={() => {
-						setBuilding(true);
-						setUp(settings, sports, days)
-							.then(() => haptics.success())
-							.catch(failed("build the week"))
-							.finally(() => setBuilding(false));
-					}}
-				/>
-				{askBar}
-				{extras}
-			</>
-		);
-	}
-
-	const doneToday = sessionsOnDay(sessions, today).length > 0;
+	const first = !data.loading && !settings.setUp;
+	const completed = todaySlot ? sessionFor(todaySlot, sessions) : null;
+	const doneToday = !!completed;
 	const cells = week.map((day) => {
 		const slot = plan?.slots.find((item) => item.day === day);
 		return {
@@ -310,7 +316,9 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 		};
 	});
 	const todaySessions = sessionsOnDay(sessions, today);
-	const steps = history.status === "ready" ? (history.days.at(-1)?.steps ?? 0) : null;
+	const phone = history.status === "ready" ? history.days.at(-1) : null;
+	const steps = ready.steps ?? (phone && dayKey(phone.date) === today ? phone.steps : null);
+	const sleep = ready.sleptMinutes;
 	const activity: ActivityRow[] = [
 		...(steps !== null
 			? [
@@ -356,22 +364,65 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 
 	return (
 		<>
-			{askBar}
-			{extras}
-			{sessions.length > 0 ? <ReadinessCard value={ready} /> : null}
 			{template ? (
 				<TodayCard
 					template={template}
 					at={settings.trainAt}
 					done={doneToday}
 					onOpen={() => trainingRoutes.plan(template.id)}
-					onStart={() => (doneToday ? trainingRoutes.session(todaySessions[0]?.id ?? "") : start())}
+					onStart={() => (completed ? trainingRoutes.session(completed.id) : start())}
 				/>
-			) : (
-				<PoText variant="meta13" tone="textSecondary" style={styles.notice}>
-					Rest day today. A walk or a few minutes of mobility still counts.
-				</PoText>
-			)}
+			) : null}
+			<QuickStart first={first} />
+			{askBar}
+			{extras}
+			<ListCard>
+				<ListRow
+					title={steps === null ? "Steps unavailable" : steps.toLocaleString() + " steps today"}
+					subtitle={
+						sleep === null
+							? "No sleep reading today"
+							: `Sleep · ${Math.floor(sleep / 60)}h ${sleep % 60}m · ${source(ready.sleepSource)}`
+					}
+					value={devices ? "Close" : "Devices"}
+					onPress={() => setDevices(!devices)}
+					last
+				/>
+			</ListCard>
+			<PhoneHealthCard collapsed={!devices} />
+			{devices ? (
+				<>
+					{Platform.OS === "android" && (steps === null || sleep === null) ? (
+						<PoText variant="meta13" tone="textSecondary">
+							In Samsung Health, open Settings › Health Connect. Allow Samsung Health to write steps
+							and sleep, then allow Personal OS to read both. Sync the watch before tapping Sync
+							now.
+						</PoText>
+					) : null}
+				</>
+			) : null}
+			{sessions.length > 0 || sleep !== null ? <ReadinessCard value={ready} /> : null}
+			{first ? (
+				<SetupCard
+					sports={sports}
+					days={days}
+					busy={building}
+					onPrograms={trainingRoutes.programs}
+					onActivity={() => setEditingActivity("new")}
+					onSport={(sport) => setSports((list) => toggle(list, sport))}
+					onDays={setDays}
+					onBuild={() => {
+						setBuilding(true);
+						setUp(settings, sports, days)
+							.then(() => haptics.success())
+							.catch(failed("build the week"))
+							.finally(() => setBuilding(false));
+					}}
+				/>
+			) : null}
+			{settings.setUp && !settings.program && plan && plan.slots.every((s) => !s.template) ? (
+				<PillButton label="Plan this week" onPress={trainingRoutes.week} />
+			) : null}
 			{active ? (
 				<ActiveProgramCard
 					program={active.program}
@@ -379,7 +430,7 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 					finished={active.finished}
 					onPress={() => trainingRoutes.program(active.program.id)}
 				/>
-			) : (
+			) : first ? null : (
 				<ProgramPromptCard onPress={trainingRoutes.programs} />
 			)}
 			<ActivitiesCard
@@ -388,14 +439,16 @@ export function TrainingHomeView({ actionRequest }: HomeModuleViewProps) {
 				onEdit={(item) => setEditingActivity(item)}
 				onAdd={() => setEditingActivity("new")}
 			/>
-			<WeekDotsCard cells={cells} goal={count.goal} onPress={trainingRoutes.week} />
+			{!first ? (
+				<WeekDotsCard cells={cells} goal={count.goal} onPress={trainingRoutes.week} />
+			) : null}
 			<ActivityCard
 				rows={activity}
 				source={
 					steps !== null
-						? "From your phone"
+						? "Steps · " + source(ready.stepSource)
 						: Platform.OS === "android"
-							? "Steps need Health Connect"
+							? "Check Devices for steps"
 							: "From your sessions"
 				}
 			/>

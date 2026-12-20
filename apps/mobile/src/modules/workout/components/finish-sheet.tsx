@@ -40,7 +40,7 @@ export function FinishSheet({
 	const [saving, setSaving] = useState(false);
 	/** Blocks a second tap that lands before the disabled button re-renders. */
 	const savingRef = useRef(false);
-	const running = template.sport === "running";
+	const distanceSport = ["running", "swimming", "walk", "cycle"].includes(template.sport);
 
 	const save = () => {
 		if (savingRef.current) return;
@@ -50,8 +50,8 @@ export function FinishSheet({
 			Math.round((ended - live.startedAtMs - live.pausedMs) / 60_000),
 		);
 		const distance = Number(km.replace(",", "."));
-		if (running && !(distance > 0)) {
-			setNotice("How far did you run?");
+		if (distanceSport && km.trim() && !(Number.isFinite(distance) && distance > 0)) {
+			setNotice("Enter a positive distance or leave it blank.");
 			return;
 		}
 		savingRef.current = true;
@@ -59,11 +59,12 @@ export function FinishSheet({
 		logSession(
 			{
 				template: template.id,
+				...(template.id.startsWith("a:") ? { activity: template.id.slice(2) } : {}),
 				sport: template.sport,
 				title: template.title,
 				startedAt: new Date(live.startedAtMs).toISOString(),
 				durationMin,
-				distanceKm: running ? distance : null,
+				distanceKm: distanceSport && distance > 0 ? distance : null,
 				rounds: rounds ?? null,
 				sets: live.sets,
 				feel,
@@ -93,9 +94,9 @@ export function FinishSheet({
 			action={{ label: saving ? "Saving…" : "Save", onPress: save, disabled: saving }}
 		>
 			<View style={styles.body}>
-				{running ? (
+				{distanceSport ? (
 					<TextField
-						label="Distance"
+						label="Distance (optional)"
 						value={km}
 						onChangeText={setKm}
 						keyboardType="decimal-pad"

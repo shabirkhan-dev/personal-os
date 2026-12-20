@@ -27,7 +27,7 @@ export function togglePause<T extends Pausable>(live: T, nowMs: number): T {
 /** Seconds a timed block runs for: the hold being aimed at, or the block's minutes. */
 export function timedSeconds(exercise: Exercise, value: number): number | null {
 	if (exercise.unit === "s") return Math.max(1, value);
-	if (exercise.unit === "min") return Math.max(1, exercise.target ?? 1) * 60;
+	if (exercise.unit === "min") return Math.max(1, value) * 60;
 	return null;
 }
 

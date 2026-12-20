@@ -29,7 +29,31 @@ export type PrayerLog = {
 
 export type TasbihPhrase = { id: string; label: string; arabic: string; target: number };
 
+type Practice = {
+	zone?: string;
+	prayers: PrayerId[];
+	place: Place | null;
+	manual: Partial<Record<PrayerId, number>>;
+	method: MethodId;
+	asr: AsrSchool;
+};
+
+export function beginTravel(settings: FaithSettings): FaithSettings {
+	const { zone, prayers, place, manual, method, asr } = settings;
+	return {
+		...settings,
+		home: settings.home ?? { zone, prayers, place, manual, method, asr },
+		manual: {},
+	};
+}
+
+export function endTravel(settings: FaithSettings): FaithSettings {
+	return settings.home ? { ...settings, ...settings.home, home: null } : settings;
+}
+
 export type FaithSettings = {
+	zone?: string;
+	home?: Practice | null;
 	id: "settings";
 	/** False until the person picks location or their own times. */
 	setUp: boolean;
@@ -245,6 +269,8 @@ export function parseSettings(raw: unknown): FaithSettings | null {
 		id: "settings",
 		setUp: asBoolean(raw.setUp, false),
 		prayers: prayers.length > 0 ? PRAYERS.filter((id) => prayers.includes(id)) : base.prayers,
+		zone: asString(raw.zone, ""),
+		home: parseHome(raw.home),
 		place: parsePlace(raw.place),
 		method: oneOf(raw.method, METHODS, base.method),
 		asr: oneOf(raw.asr, ["standard", "hanafi"] as const, base.asr),
@@ -373,4 +399,13 @@ export function parseCard(raw: unknown): FaithCard | null {
 		intervalMinutes: Math.max(0, asNumber(raw.intervalMinutes, 0)),
 		reps: Math.max(0, Math.round(asNumber(raw.reps, 0))),
 	};
+}
+
+function parseHome(raw: unknown): Practice | null {
+	if (!isRecord(raw)) return null;
+	const saved = parseSettings({ ...raw, home: null });
+	if (!saved || (!saved.place && saved.prayers.some((id) => saved.manual[id] === undefined)))
+		return null;
+	const { zone, prayers, place, manual, method, asr } = saved;
+	return { zone, prayers, place, manual, method, asr };
 }

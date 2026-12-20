@@ -49,4 +49,5 @@ export type TemplatePack = {
 	open: string;
 	/** Who shared it, for a template someone sent. */
 	author?: string;
+	warning?: string;
 };

@@ -1,3 +1,4 @@
+import { reservedStart, reservedEnd } from "./constraints";
 import type { Activity } from "./activity";
 import { addDays, dayKey } from "@/lib/day";
 import { clockOf, type DayEntry } from "@/modules/home/lib/module-day";
@@ -309,15 +310,15 @@ export function freeGaps(
 ): { from: number; to: number }[] {
 	const sorted = [...blocks]
 		.filter((item) => item.id !== "daily-sleep")
-		.sort((a, b) => a.minutes - b.minutes);
+		.sort((a, b) => reservedStart(a) - reservedStart(b));
 	const gaps: { from: number; to: number }[] = [];
 	const end =
 		settings.bedAt <= settings.wakeAt ? 1440 : Math.max(settings.wakeAt, settings.bedAt - 60);
 	let cursor = settings.wakeAt;
 	for (const item of sorted) {
-		if (item.minutes >= end) break;
-		if (item.minutes - cursor >= min) gaps.push({ from: cursor, to: item.minutes });
-		cursor = Math.max(cursor, item.minutes + (item.length || 15));
+		if (reservedStart(item) >= end) break;
+		if (reservedStart(item) - cursor >= min) gaps.push({ from: cursor, to: reservedStart(item) });
+		cursor = Math.max(cursor, reservedEnd(item));
 	}
 	if (end - cursor >= min) gaps.push({ from: cursor, to: end });
 	return gaps;

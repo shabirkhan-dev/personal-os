@@ -1,3 +1,6 @@
+import { useReadiness } from "../hooks/use-readiness";
+import { adjustExercise, equipmentSwap, type SetDraft } from "../lib/recovery";
+import { EQUIPMENT_LABELS, type CatalogExercise } from "../lib/exercise-guide";
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -60,43 +63,52 @@ export function LiveScreen() {
 	const hydrated = useLiveSession((state) => state.hydrated);
 	const hydrate = useLiveSession((state) => state.hydrate);
 	const update = useLiveSession((state) => state.update);
-	const { sessions, progress } = useTraining();
+	const { sessions, progress, settings, savedExercises } = useTraining();
 	const now = useNow(1000);
 	const [finishing, setFinishing] = useState(false);
 	const template = live?.snapshot ?? templateById(live?.template);
 	const exercise = template?.exercises[live?.exercise ?? 0];
-	const [value, setValue] = useState(10);
 	const [howTo, setHowTo] = useState(false);
-	/** The load for weighted lifts, in kilograms. */
-	const [kg, setKg] = useState(20);
-	/** When the countdown for a hold or timed block started; null when it isn't running. */
-	const [timerStart, setTimerStart] = useState<number | null>(null);
-
+	const readiness = useReadiness(sessions, now);
 	useEffect(() => {
 		void hydrate();
 	}, [hydrate]);
-
-	// The number to beat for each new set: last time's best, else the target.
-	const key = `${live?.template}-${live?.exercise}-${live?.set}`;
-	const lastKey = useRef("");
-	useEffect(() => {
-		if (!exercise || key === lastKey.current) return;
-		lastKey.current = key;
-		const done = [...(live?.sets ?? [])]
-			.reverse()
-			.find((set) => set.exercise === exercise.name)?.value;
-		const before = lastValue(sessions, exercise.name);
-		setValue(done ?? exercise.target ?? (before !== null ? before + 1 : 10));
-		setTimerStart(null);
-		if (exercise.weighted) {
-			const lastKg = [...(live?.sets ?? []), ...sessions.flatMap((session) => session.sets)].find(
-				(set) => set.exercise === exercise.name && set.kg !== undefined,
-			)?.kg;
-			setKg(exercise.kg ?? lastKg ?? 20);
-		}
-	}, [key, exercise, live?.sets, sessions]);
-
-	const paused = live?.pausedAtMs != null;
+	const previous = exercise ? lastValue(sessions, exercise.name) : null;
+	const recent = live?.sets
+		.slice()
+		.reverse()
+		.find((set) => set.exercise === exercise?.name);
+	const previousLoad = exercise?.weighted
+		? sessions
+				.find((session) =>
+					session.sets.some((set) => set.exercise === exercise.name && set.kg !== undefined),
+				)
+				?.sets.find((set) => set.exercise === exercise.name && set.kg !== undefined)?.kg
+		: undefined;
+	const value =
+		live?.draft?.value ??
+		recent?.value ??
+		exercise?.target ??
+		(previous !== null ? previous + (readiness.level === "easy" ? 0 : 1) : 10);
+	const kg = live?.draft?.kg ?? recent?.kg ?? exercise?.kg ?? previousLoad ?? 20;
+	const timerStart = live?.draft?.start ?? null;
+	const changeDraft = (change: (draft: SetDraft) => SetDraft) =>
+		update((current) => {
+			if (
+				!current ||
+				current.finishedSets ||
+				current.exercise !== live?.exercise ||
+				current.set !== live.set
+			)
+				return current;
+			return { ...current, draft: change(current.draft ?? { value, kg, start: null }) };
+		});
+	const setTimerStart = (start: number | null) => changeDraft((draft) => ({ ...draft, start }));
+	const setValue = (fn: (v: number) => number) =>
+		changeDraft((draft) => ({ ...draft, value: fn(draft.value) }));
+	const setKg = (fn: (v: number) => number) =>
+		changeDraft((draft) => ({ ...draft, kg: fn(draft.kg) }));
+	const paused = live?.pausedAtMs != null && !live.finishedSets;
 	const restLeft =
 		live?.restUntilMs && !paused
 			? Math.max(0, Math.round((live.restUntilMs - now.getTime()) / 1000))
@@ -110,9 +122,9 @@ export function LiveScreen() {
 	const timedTotal = exercise ? timedSeconds(exercise, value) : null;
 	const timerLeft =
 		timerStart !== null && timedTotal !== null
-			? secondsLeft(timerStart, timedTotal, now.getTime())
+			? secondsLeft(timerStart, timedTotal, live?.pausedAtMs ?? now.getTime())
 			: timedTotal;
-	const timerRunning = timerStart !== null && timerLeft !== null && timerLeft > 0;
+	const timerRunning = !paused && timerStart !== null && timerLeft !== null && timerLeft > 0;
 	const timerDone = timerStart !== null && timerLeft === 0;
 	useEffect(() => {
 		if (!timerDone) return;
@@ -155,10 +167,19 @@ export function LiveScreen() {
 
 	const advance = (done: boolean) => {
 		haptics.tap();
-		setTimerStart(null);
+		if (live.finishedSets) {
+			setFinishing(true);
+			return;
+		}
 		const logged = done && logsSets(exercise);
 		update((current) => {
-			if (!current) return current;
+			if (
+				!current ||
+				current.finishedSets ||
+				current.exercise !== live.exercise ||
+				current.set !== live.set
+			)
+				return current;
 			const sets = logged
 				? [
 						...current.sets,
@@ -171,9 +192,18 @@ export function LiveScreen() {
 					]
 				: current.sets;
 			if (!done || lastSet) {
-				if (lastExercise) return { ...current, sets, restUntilMs: null };
+				if (lastExercise)
+					return {
+						...current,
+						sets,
+						draft: null,
+						finishedSets: true,
+						pausedAtMs: Date.now(),
+						restUntilMs: null,
+					};
 				return {
 					...current,
+					draft: null,
 					sets,
 					exercise: current.exercise + 1,
 					set: 0,
@@ -182,6 +212,7 @@ export function LiveScreen() {
 			}
 			return {
 				...current,
+				draft: null,
 				sets,
 				set: current.set + 1,
 				restUntilMs: exercise.restS ? Date.now() + exercise.restS * 1000 : null,
@@ -192,9 +223,30 @@ export function LiveScreen() {
 
 	const pauseOrResume = () => {
 		haptics.tap();
-		setTimerStart(null);
 		update((current) => (current ? togglePause(current, Date.now()) : current));
 	};
+	const swap = equipmentSwap(exercise, savedExercises, settings.equipment);
+	const adapt = (option?: CatalogExercise) =>
+		update((current) => {
+			if (
+				!current ||
+				current.exercise !== live.exercise ||
+				current.set !== 0 ||
+				current.finishedSets
+			)
+				return current;
+			const exercises = [...template.exercises];
+			exercises[current.exercise] = adjustExercise(exercise, option);
+			return {
+				...current,
+				draft: {
+					value: exercises[current.exercise]?.target ?? value,
+					kg: option ? 0 : kg,
+					start: null,
+				},
+				snapshot: { ...template, exercises },
+			};
+		});
 	const guided = guideFor(exercise.name) !== null;
 
 	return (
@@ -211,13 +263,56 @@ export function LiveScreen() {
 				<View style={styles.overlay}>
 					{guided ? <DemoChip icon="Help" label="How to" onPress={() => setHowTo(true)} /> : null}
 					<View style={styles.flex} />
-					<DemoChip
-						icon={paused ? "Filled/Play" : "Pause"}
-						label={paused ? "Resume" : "Pause"}
-						onPress={pauseOrResume}
-					/>
+					{!live.finishedSets ? (
+						<DemoChip
+							icon={paused ? "Filled/Play" : "Pause"}
+							label={paused ? "Resume" : "Pause"}
+							onPress={pauseOrResume}
+						/>
+					) : null}
 				</View>
 			</View>
+			{live.finishedSets ? (
+				<Card>
+					<PoText variant="row15">Last set recorded. Review and save the session.</PoText>
+				</Card>
+			) : null}
+			{live.set === 0 && !live.finishedSets && !live.draft && !paused && swap ? (
+				<Card>
+					<PoText variant="row15">
+						Missing equipment · {swap.missing.map((id) => EQUIPMENT_LABELS[id]).join(", ")}
+					</PoText>
+					{swap.option ? (
+						<PillButton
+							label={`Use ${swap.option.name} today`}
+							variant="secondary"
+							onPress={() => adapt(swap.option)}
+						/>
+					) : (
+						<PoText variant="meta13">
+							No matching exercise in your library. Skip if the equipment is unavailable.
+						</PoText>
+					)}
+				</Card>
+			) : null}
+			{live.set === 0 &&
+			!live.finishedSets &&
+			!live.draft &&
+			!paused &&
+			!swap &&
+			readiness.level === "easy" &&
+			exercise.sets > 1 ? (
+				<Card>
+					<PoText variant="row15">
+						Lighter option · {exercise.sets - 1} sets and 30 seconds more rest
+					</PoText>
+					<PoText variant="meta13">
+						{readiness.reasons.join(" · ")}. This adjustment applies to this exercise today. It
+						won’t advance your program.
+					</PoText>
+					<PillButton label="Use lighter option" variant="secondary" onPress={() => adapt()} />
+				</Card>
+			) : null}
 			{paused ? (
 				<Card>
 					<PoText variant="row15">Paused</PoText>
@@ -366,21 +461,23 @@ export function LiveScreen() {
 					label="Skip exercise"
 					variant="secondary"
 					style={styles.flex}
-					disabled={paused}
+					disabled={paused || live.finishedSets}
 					onPress={() => advance(false)}
 				/>
 				<PillButton
 					label={
-						lastExercise && lastSet
-							? "Done · finish"
-							: resting
-								? "Skip rest"
-								: exercise.unit === "min"
-									? "Done"
-									: "Done set"
+						live.finishedSets
+							? "Review session"
+							: lastExercise && lastSet
+								? "Done · finish"
+								: resting
+									? "Skip rest"
+									: exercise.unit === "min"
+										? "Done"
+										: "Done set"
 					}
 					style={styles.flex}
-					disabled={paused}
+					disabled={paused && !live.finishedSets}
 					onPress={() =>
 						resting
 							? update((current) => (current ? { ...current, restUntilMs: null } : current))

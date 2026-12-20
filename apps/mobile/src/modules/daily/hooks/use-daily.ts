@@ -1,3 +1,4 @@
+import { routinesFor, personalBlocks } from "../lib/routines";
 import { reconcilePlan } from "../lib/replan";
 import { useMemo } from "react";
 import { useCollection } from "@/lib/db/collection";
@@ -84,9 +85,11 @@ export function useDailyToday() {
 		const saved = data.plans.find((plan) => plan.id === today) ?? null;
 		const yesterday = dayKey(addDays(now, -1));
 		const carry = data.logs.find((entry) => entry.id === yesterday)?.carry ?? [];
-		const live = [...draftPlan(sources, data.settings), ...carry].sort(
-			(a, b) => a.minutes - b.minutes,
-		);
+		const routines = routinesFor(data.plans, today);
+		const live = [
+			...draftPlan(sources, data.settings),
+			...personalBlocks(routines, now.getDay(), carry),
+		].sort((a, b) => a.minutes - b.minutes);
 		const blocks = saved ? reconcilePlan(saved.blocks, live, minutesOf(now)) : live;
 		const agenda = withDone(blocks, sources, log?.activities);
 		const minimum = data.settings.minimum;
@@ -97,6 +100,7 @@ export function useDailyToday() {
 		];
 		return {
 			log,
+			routines,
 			saved,
 			blocks,
 			agenda,

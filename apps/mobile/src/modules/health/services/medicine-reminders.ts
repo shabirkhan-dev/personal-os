@@ -3,7 +3,7 @@ import { listItems } from "@/lib/db/collection";
 import { requestReminderPermission } from "@/modules/onboarding/services/reminders.service";
 import { loadReminderSettings } from "@/modules/reminders/data/collections";
 import { followUpPlans, hm, type Planned } from "@/modules/reminders/lib/reminder-plan";
-import { syncGroup } from "@/modules/reminders/services/reminder-engine";
+import { syncGroup, clearStaleDoseSnoozes } from "@/modules/reminders/services/reminder-engine";
 import { healthDoses, healthMedicines } from "../data/collections";
 import type { DoseLog, Medicine } from "../lib/health-model";
 
@@ -53,5 +53,7 @@ export async function scheduleMedicineReminders(
 		now,
 		days: FOLLOW_UP_DAYS,
 	});
-	return syncGroup("medicine", [...daily, ...followUps]);
+	const count = await syncGroup("medicine", [...daily, ...followUps]);
+	await clearStaleDoseSnoozes(medicines, doses);
+	return count;
 }

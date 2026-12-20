@@ -25,6 +25,10 @@ export function carryBlocks(agenda: readonly AgendaItem[], ids: readonly string[
 				minutes: item.minutes,
 				length: item.length,
 			};
+			if (item.place) carried.place = item.place;
+			if (item.demand) carried.demand = item.demand;
+			if (item.preparation) carried.preparation = item.preparation;
+			if (item.recovery) carried.recovery = item.recovery;
 			if (item.priority) carried.priority = item.priority;
 			if (item.minimumLength) carried.minimumLength = item.minimumLength;
 			return carried;
@@ -50,7 +54,8 @@ export function daySummary(agenda: readonly AgendaItem[], now: number) {
 /** Use only completed, timed sessions for the same stable ID. Avoid guesses from untimed ticks. */
 export function typicalMinutes(logs: readonly DayLog[], id: string, today: string) {
 	const minutes = logs
-		.filter((log) => log.id < today)
+		.filter((log) => log.id < today && !log.excludedTimes?.includes(id))
+		.sort((a, b) => a.id.localeCompare(b.id))
 		.flatMap((log) => log.activities ?? [])
 		.filter(
 			(item) =>

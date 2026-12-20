@@ -69,6 +69,7 @@ export type DayLog = {
 	/** Plan blocks pushed with Later. */
 	later: string[];
 	activities?: Activity[];
+	excludedTimes?: string[];
 	carry?: Block[];
 	briefAt: string | null;
 	closedAt: string | null;
@@ -81,7 +82,13 @@ export type DayLog = {
 export type SleepLog = { id: string; bedAt: string; wakeAt: string };
 
 export const PRIORITIES = ["Essential", "Important", "Optional"] as const;
+export const DEMANDS = ["Low", "Moderate", "High"] as const;
 export type Block = {
+	demand?: (typeof DEMANDS)[number];
+	place?: string;
+	after?: string;
+	preparation?: number;
+	recovery?: number;
 	fixed?: boolean;
 	priority?: (typeof PRIORITIES)[number];
 	minimumLength?: number;
@@ -95,7 +102,16 @@ export type Block = {
 	module: PlanModule;
 };
 
-export type DayPlan = { id: string; blocks: Block[]; createdAt: string };
+export const CADENCES = ["Every day", "Weekdays", "Weekends", "Weekly"] as const;
+export type Routine = { block: Block; cadence: (typeof CADENCES)[number]; weekday: number };
+export type PlanSnapshot = { blocks: Block[]; routines: Routine[] };
+export type DayPlan = {
+	id: string;
+	blocks: Block[];
+	createdAt: string;
+	routines?: Routine[];
+	previous?: PlanSnapshot;
+};
 
 // --- parsing ------------------------------------------------------------------------------------
 
@@ -215,6 +231,7 @@ export function parseLog(raw: unknown): DayLog | null {
 			(item) => item.module === "daily-life" && item.id !== "daily-sleep",
 		),
 		activities: asArray(raw.activities, parseActivity),
+		excludedTimes: asArray(raw.excludedTimes, (v) => (typeof v === "string" ? v : null)),
 		later: asArray(raw.later, (item) => (typeof item === "string" ? item : null)),
 		briefAt: asIso(raw.briefAt),
 		closedAt: asIso(raw.closedAt),
@@ -242,6 +259,17 @@ function parseBlock(raw: unknown): Block | null {
 		id,
 		minutes: minute(raw.minutes, 9 * 60),
 		fixed: asBoolean(raw.fixed, false),
+		...(asString(raw.place, "").trim()
+			? { place: asString(raw.place, "").trim().slice(0, 60) }
+			: {}),
+		...(raw.demand ? { demand: oneOf(raw.demand, DEMANDS, "Moderate") } : {}),
+		...(asString(raw.after, "") ? { after: asString(raw.after, "") } : {}),
+		...(asNumber(raw.preparation, 0) > 0
+			? { preparation: Math.min(180, Math.round(asNumber(raw.preparation, 0))) }
+			: {}),
+		...(asNumber(raw.recovery, 0) > 0
+			? { recovery: Math.min(180, Math.round(asNumber(raw.recovery, 0))) }
+			: {}),
 		priority: oneOf(raw.priority, PRIORITIES, "Important"),
 		...(typeof raw.minimumLength === "number"
 			? { minimumLength: Math.max(1, Math.min(600, Math.round(raw.minimumLength))) }
@@ -254,12 +282,41 @@ function parseBlock(raw: unknown): Block | null {
 	};
 }
 
+function parseRoutine(raw: unknown): Routine | null {
+	if (!isRecord(raw)) return null;
+	const block = parseBlock(raw.block);
+	const cadence = CADENCES.find((c) => c === raw.cadence);
+	const weekday = asNumber(raw.weekday, -1);
+	if (
+		!block ||
+		block.module !== "daily-life" ||
+		block.id === "daily-sleep" ||
+		!cadence ||
+		!Number.isInteger(weekday) ||
+		weekday < 0 ||
+		weekday > 6
+	)
+		return null;
+	return { block, cadence, weekday };
+}
+
 export function parsePlan(raw: unknown): DayPlan | null {
 	if (!isRecord(raw)) return null;
 	const id = asDay(raw.id);
 	if (!id) return null;
 	return {
 		id,
+		...(Array.isArray(raw.routines) ? { routines: asArray(raw.routines, parseRoutine) } : {}),
+		...(isRecord(raw.previous) &&
+		Array.isArray(raw.previous.blocks) &&
+		Array.isArray(raw.previous.routines)
+			? {
+					previous: {
+						blocks: asArray(raw.previous.blocks, parseBlock),
+						routines: asArray(raw.previous.routines, parseRoutine),
+					},
+				}
+			: {}),
 		blocks: asArray(raw.blocks, parseBlock).sort((a, b) => a.minutes - b.minutes),
 		createdAt: asIso(raw.createdAt) ?? new Date(0).toISOString(),
 	};

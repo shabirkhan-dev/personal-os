@@ -66,7 +66,10 @@ export function NudgeSheet({
 					role: app.role,
 					contactName: app.contact?.name ?? "",
 					daysSinceApplied: applied ? daysBetween(applied, new Date()) : 7,
-					notes: app.notes,
+					notes:
+						app.stage === "interview"
+							? "Post-interview thank you and next steps. " + app.notes
+							: app.notes,
 					stories,
 					tone: nextTone,
 					currentDraft,
@@ -92,8 +95,19 @@ export function NudgeSheet({
 	useEffect(() => {
 		if (!visible || !first.current) return;
 		first.current = false;
+		if (app.stage === "interview") {
+			setSubject("Thank you for the interview");
+			setBody(
+				"Thank you for discussing the " +
+					app.role +
+					" role with me. I enjoyed learning about the team at " +
+					app.company +
+					". Could you share the next steps?",
+			);
+			return;
+		}
 		void draft("as-is");
-	}, [visible, draft]);
+	}, [visible, draft, app]);
 
 	const recorded = useRef(false);
 	/** Logs the nudge once per opening, with the contact it went to. */

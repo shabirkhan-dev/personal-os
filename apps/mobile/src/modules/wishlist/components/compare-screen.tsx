@@ -1,3 +1,4 @@
+import { useBuyingRoom } from "../hooks/use-buying-room";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -46,6 +47,7 @@ export function CompareScreen({ a, b }: { a?: string; b?: string }) {
 	const { colors } = usePoTheme();
 	const { data, monthly } = useWishlistToday();
 	const savings = useDreamSavings();
+	const room = useBuyingRoom();
 	const options = pair(data.dreams, a, b);
 	const [chosen, setChosen] = useState(0);
 
@@ -163,7 +165,39 @@ export function CompareScreen({ a, b }: { a?: string; b?: string }) {
 						values={options.map((dream) => specValue(dream, label))}
 					/>
 				))}
-				<SpecRow label="Saving time" values={options.map(months)} />
+				<SpecRow label="Planned time" values={options.map(months)} />
+				{room ? (
+					<>
+						<SpecRow
+							label="Still needed"
+							values={options.map((d) => compactMoney(amountLeft(d)))}
+						/>
+						<SpecRow
+							label="Gap after bills"
+							values={options.map((d) =>
+								d.price <= 0
+									? "Set price"
+									: compactMoney(Math.max(0, amountLeft(d) - room.available)),
+							)}
+						/>
+						<SpecRow
+							label="At current income"
+							values={options.map((d) => {
+								const left = amountLeft(d);
+								if (d.price <= 0) return "Set price";
+								if (!left) return "Funded";
+								const count = monthsFor(left, Math.min(monthly, room.monthly));
+								return count === null ? "No surplus" : count + " mo";
+							})}
+						/>
+						<PoText variant="meta13" tone="textSecondary">
+							Each option is considered separately. Up to {compactMoney(room.available)} fits the
+							remaining budget after reserving {compactMoney(room.reserved)} for bills and{" "}
+							{compactMoney(room.protectedSavings)} already set aside. Current income excludes
+							expected pay and resale.
+						</PoText>
+					</>
+				) : null}
 				{labels.length === 0 ? (
 					<PoText variant="meta13" tone="textTertiary">
 						Add specs to each dream (Edit → Specs) to compare them here.

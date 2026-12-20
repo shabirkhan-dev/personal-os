@@ -36,7 +36,9 @@ export function todayTimeline(
 		.map((item) => ({
 			id: `calendar-${item.id}`,
 			minutes: item.minutes ?? 0,
-			length: item.link.kind === "event" ? (durations.get(item.link.id) ?? 0) : 0,
+			length:
+				item.duration ?? (item.link.kind === "event" ? (durations.get(item.link.id) ?? 0) : 0),
+			preparation: item.travel ?? 0,
 			title: item.title,
 			detail: item.detail,
 			module: (item.source === "finance" ? "finance" : "daily-life") satisfies PlanModule,

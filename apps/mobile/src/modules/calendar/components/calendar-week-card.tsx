@@ -106,6 +106,9 @@ export function CalendarWeekCard({ amountsHidden = false }: { amountsHidden?: bo
 				visible={editing !== null}
 				event={editing}
 				day={selected}
+				occurrence={
+					agenda.find((row) => row.link.kind === "event" && row.link.id === editing?.id)?.origin
+				}
 				onClose={() => setEditing(null)}
 			/>
 		</View>

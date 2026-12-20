@@ -12,7 +12,9 @@ import { forgetPlans } from "@/modules/reminders/services/reminder-engine";
 import { rescheduleAll } from "@/modules/reminders/services/reschedule-all";
 import {
 	type BackupFile,
-	backupsToPrune,
+	backupSettingsKey,
+	restoreImpact,
+	scopedPruning,
 	localPhotoPaths,
 	parseBackup,
 	planRestore,
@@ -29,11 +31,17 @@ import { buildExport, EXPORT_DOCUMENTS, exportFileName } from "../lib/export";
  */
 
 const MIME = "application/json";
-const AUTO_KEY = "personal-os.backup.auto";
+export async function backupOwner() {
+	return (await getRecordStore()).getMeta("sync.owner");
+}
+export async function previewRestore(file: BackupFile) {
+	return restoreImpact(file, await (await getRecordStore()).all());
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type AutoBackup = {
 	on: boolean;
+	prefix: string;
 	/** The folder picked for automatic backups (a content:// tree on Android). */
 	folder: string | null;
 	photos: boolean;
@@ -43,15 +51,16 @@ export type AutoBackup = {
 
 const AUTO_DEFAULT: AutoBackup = {
 	on: false,
+	prefix: "",
 	folder: null,
 	photos: false,
 	lastAt: null,
 	lastError: null,
 };
 
-export async function loadAutoBackup(): Promise<AutoBackup> {
+export async function loadAutoBackup(owner: string | null): Promise<AutoBackup> {
 	try {
-		const raw = await SecureStore.getItemAsync(AUTO_KEY);
+		const raw = await SecureStore.getItemAsync(backupSettingsKey(owner));
 		return raw ? { ...AUTO_DEFAULT, ...(JSON.parse(raw) as Partial<AutoBackup>) } : AUTO_DEFAULT;
 	} catch (error) {
 		console.warn("[backup] could not read the automatic backup setting", error);
@@ -59,9 +68,12 @@ export async function loadAutoBackup(): Promise<AutoBackup> {
 	}
 }
 
-export async function saveAutoBackup(change: Partial<AutoBackup>): Promise<AutoBackup> {
-	const next = { ...(await loadAutoBackup()), ...change };
-	await SecureStore.setItemAsync(AUTO_KEY, JSON.stringify(next));
+export async function saveAutoBackup(
+	owner: string | null,
+	change: Partial<AutoBackup>,
+): Promise<AutoBackup> {
+	const next = { ...(await loadAutoBackup(owner)), ...change };
+	await SecureStore.setItemAsync(backupSettingsKey(owner), JSON.stringify(next));
 	return next;
 }
 
@@ -178,25 +190,39 @@ async function writeInto(folder: Directory, backup: BuiltBackup): Promise<void> 
  * The daily automatic backup: when it's on and the last one is a day old, writes today's file
  * into the picked folder and keeps the newest seven. Quietly records a failure for the screen.
  */
-export async function runAutoBackup(themePreference: string, now = new Date()): Promise<boolean> {
+export async function runAutoBackup(
+	themePreference: string,
+	owner: string | null,
+	now = new Date(),
+): Promise<boolean> {
 	if (Platform.OS === "web") return false;
-	const auto = await loadAutoBackup();
-	if (!auto.on || !auto.folder) return false;
+	const auto = await loadAutoBackup(owner);
+	if (!auto.on || !auto.folder || !auto.prefix || (await backupOwner()) !== owner) return false;
 	if (auto.lastAt && now.getTime() - new Date(auto.lastAt).getTime() < DAY_MS) return false;
 	try {
 		const backup = await buildBackup({ photos: auto.photos, themePreference, now });
+		if ((await backupOwner()) !== owner) return false;
+		const active = await loadAutoBackup(owner);
+		if (
+			!active.on ||
+			active.prefix !== auto.prefix ||
+			active.folder !== auto.folder ||
+			active.photos !== auto.photos
+		)
+			return false;
+		backup.name = auto.prefix + backup.name;
 		const folder = new Directory(auto.folder);
 		await writeInto(folder, backup);
 		const names = folder.list().map((entry) => entry.name);
-		for (const old of backupsToPrune(names)) {
+		for (const old of scopedPruning(names, auto.prefix)) {
 			const entry = folder.list().find((item) => item.name === old);
 			entry?.delete();
 		}
-		await saveAutoBackup({ lastAt: now.toISOString(), lastError: null });
+		await saveAutoBackup(owner, { lastAt: now.toISOString(), lastError: null });
 		return true;
 	} catch (error) {
 		console.error("[backup] automatic backup failed", error);
-		await saveAutoBackup({
+		await saveAutoBackup(owner, {
 			lastError: "The last automatic backup couldn't be written. Pick the folder again.",
 		});
 		return false;
@@ -217,7 +243,13 @@ export async function pickBackup(): Promise<
 export type RestoreResult = { written: number; removed: number; photos: number; theme: string };
 
 /** Puts a backup back on this phone. Everything it writes syncs to the account like any edit. */
-export async function restoreBackup(file: BackupFile, mode: RestoreMode): Promise<RestoreResult> {
+export async function restoreBackup(
+	file: BackupFile,
+	mode: RestoreMode,
+	owner: string | null,
+	keepSetup: boolean,
+): Promise<RestoreResult> {
+	if ((await backupOwner()) !== owner) throw new Error("Account changed");
 	const root = documentsRoot();
 
 	let photos = 0;
@@ -238,17 +270,21 @@ export async function restoreBackup(file: BackupFile, mode: RestoreMode): Promis
 
 	const store = await getRecordStore();
 	const plan = planRestore(records, await store.all(), mode);
+	if ((await backupOwner()) !== owner) throw new Error("Account changed");
 	await store.applyLocal(plan.puts, plan.removes);
 
 	for (const name of EXPORT_DOCUMENTS) {
+		if (keepSetup && (name === "profile" || name === "home-view")) continue;
 		const value = modules[name];
 		// oxlint-disable-next-line eslint/no-await-in-loop
 		if (value !== null && value !== undefined) await writeJson(name, value);
 	}
 
-	const answers = mergeStoredAnswers(file.answers);
-	useOnboardingStore.setState(answers);
-	await useOnboardingProgress.getState().persistAnswers();
+	if (!keepSetup) {
+		const answers = mergeStoredAnswers(file.answers);
+		useOnboardingStore.setState(answers);
+		await useOnboardingProgress.getState().persistAnswers();
+	}
 
 	forgetPlans();
 	rescheduleAll().catch((error: unknown) =>

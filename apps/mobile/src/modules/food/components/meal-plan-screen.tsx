@@ -1,3 +1,4 @@
+import { AdaptDaySheet } from "./adapt-day-sheet";
 import { textStyles } from "@personal-os/tokens";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -55,6 +56,7 @@ export function MealPlanScreen() {
 	const [notice, setNotice] = useState<string | null>(null);
 	const [picking, setPicking] = useState<Picking | null>(null);
 	const [options, setOptions] = useState(false);
+	const [adapting, setAdapting] = useState(false);
 	const [wishes, setWishes] = useState("");
 	const first = new Date(`${weekId}T12:00:00`);
 
@@ -151,6 +153,13 @@ export function MealPlanScreen() {
 				eyebrow={`Week of ${first.getDate()} ${monthShort(first)} · ${kcalText(settings.targets.kcal)} kcal a day`}
 				title="Meal plan"
 			/>
+			<PillButton
+				label="Adapt meals to pantry and budget"
+				variant="secondary"
+				disabled={busy || data.loading}
+				onPress={() => setAdapting(true)}
+			/>
+			{adapting ? <AdaptDaySheet close={() => setAdapting(false)} /> : null}
 			{notice ? (
 				<PoText variant="meta13" tone="textSecondary" style={styles.pad}>
 					{notice}

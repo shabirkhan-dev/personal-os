@@ -1,3 +1,4 @@
+import { endTravel } from "../lib/faith-model";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Footer, ListCard, ListRow, SectionLabel } from "@/components/module-ui";
@@ -109,6 +110,7 @@ export function RemindersSheet({
 	locating,
 	locateError,
 	onChangeLocation,
+	onTravel,
 	onEditTimes,
 }: {
 	visible: boolean;
@@ -120,6 +122,7 @@ export function RemindersSheet({
 	locating: string | null;
 	locateError: string | null;
 	onChangeLocation: () => void;
+	onTravel: () => void;
 	onEditTimes: () => void;
 }) {
 	const { colors } = usePoTheme();
@@ -151,6 +154,17 @@ export function RemindersSheet({
 				</PoText>
 			</View>
 			<LocateStatus locating={locating} error={locateError} />
+			<PoText variant="meta13" tone="textSecondary">
+				{settings.home
+					? "Travel schedule active. Restore your saved prayers, method and times when you return."
+					: "Travel uses your current location and calculated times. Your usual schedule and manual times stay saved."}
+			</PoText>
+			<PillButton
+				variant="secondary"
+				disabled={locating !== null}
+				label={settings.home ? "Restore home schedule" : "Use my location for travel"}
+				onPress={settings.home ? () => onChange(endTravel(settings)) : onTravel}
+			/>
 			<ListCard>
 				{rows.map((row, index) => (
 					<ToggleRow
@@ -296,6 +310,7 @@ export function PrayerSetupSheet({
 					onSave({
 						...settings,
 						setUp: true,
+						zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
 						prayers,
 						method,
 						asr: hanafi ? "hanafi" : "standard",

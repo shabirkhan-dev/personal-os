@@ -1,3 +1,4 @@
+import { practiceGap, afterInterview } from "../lib/practice";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
@@ -86,7 +87,7 @@ function steps(
 	if (app.stage !== "saved") {
 		const followUp = app.followUpAt ? new Date(app.followUpAt) : null;
 		const days = applied ? daysBetween(applied, now) : 0;
-		const due = followUp !== null && followUp < new Date(startOfDay(now).getTime() + 86_400_000);
+		const due = followUp !== null && startOfDay(followUp) <= startOfDay(now);
 		list.push({
 			when: followUp ? (daysBetween(now, followUp) === 0 ? "Today" : shortDate(followUp)) : "—",
 			title: "Follow up",
@@ -164,6 +165,7 @@ export function ApplicationDetailScreen({ id }: { id: string }) {
 		);
 	}
 
+	const gap = practiceGap(app, data.plan, data.sessions);
 	const move = (stage: Application["stage"]) =>
 		void setStage(app, stage).catch((error: unknown) =>
 			console.error("[career] could not update", error),
@@ -264,6 +266,25 @@ export function ApplicationDetailScreen({ id }: { id: string }) {
 				))}
 			</View>
 
+			{gap ? (
+				<View style={[styles.status, { backgroundColor: colors.bgSurface }]}>
+					<PoText variant="title18">
+						{gap.partial ? "Resume" : "Practise"} · {gap.title}
+					</PoText>
+					<PoText variant="meta13" tone="textSecondary">
+						Week {gap.week}, day {gap.day} matches your application on {gap.matches.join(", ")}.{" "}
+						{gap.detail}
+					</PoText>
+					<PillButton
+						variant="secondary"
+						label="Practise for this role"
+						onPress={() => careerRoutes.prep(app.id)}
+					/>
+				</View>
+			) : null}
+			{afterInterview(app, now) ? (
+				<PillButton label="Draft interview follow-up" onPress={() => setSheet("nudge")} />
+			) : null}
 			<SectionLabel>Contact</SectionLabel>
 			<ListCard>
 				{app.contact ? (

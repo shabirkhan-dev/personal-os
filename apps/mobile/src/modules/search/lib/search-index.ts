@@ -1,3 +1,4 @@
+import { addDays, dayKey } from "@personal-os/domain/dates";
 /**
  * One search across the app: every module turns its records into entries, and `searchEntries`
  * ranks them against what the person typed. Pure, so it is tested without a phone.
@@ -5,6 +6,7 @@
 
 export type SearchEntry = {
 	id: string;
+	day?: string;
 	/** "Food", "Money", "Health"… shown above the title. */
 	module: string;
 	title: string;
@@ -35,13 +37,40 @@ export function searchEntries(
 	entries: readonly SearchEntry[],
 	query: string,
 	limit = 40,
+	period: Period = "Any time",
+	now = new Date(),
 ): SearchEntry[] {
-	const words = normal(query).split(/\s+/).filter(Boolean);
-	if (words.length === 0) return [];
+	const dates: string[] = [];
+	const words = normal(query)
+		.split(/\s+/)
+		.filter((word) => {
+			if (/^\d{4}-\d{2}-\d{2}$/.test(word)) {
+				dates.push(word);
+				return false;
+			}
+			return Boolean(word);
+		});
+	const days = period === "7 days" ? 7 : period === "30 days" ? 30 : period === "90 days" ? 90 : 0;
+	const from = dayKey(addDays(now, 1 - days)),
+		to = dayKey(now);
+	const dated = dates.length > 0 || days > 0;
+	if (!dated && words.length === 0) return [];
 	return entries
-		.map((entry) => ({ entry, score: scoreEntry(entry, words) }))
+		.filter(
+			(entry) =>
+				!dated ||
+				(entry.day &&
+					(!days || (entry.day >= from && entry.day <= to)) &&
+					dates.every((day) => day === entry.day)),
+		)
+		.map((entry) => ({ entry, score: words.length ? scoreEntry(entry, words) : 1 }))
 		.filter((item) => item.score > 0)
-		.sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title))
+		.sort(
+			(a, b) =>
+				b.score - a.score ||
+				(dated ? (b.entry.day ?? "").localeCompare(a.entry.day ?? "") : 0) ||
+				a.entry.title.localeCompare(b.entry.title),
+		)
 		.slice(0, limit)
 		.map((item) => item.entry);
 }
@@ -53,3 +82,6 @@ export function rememberSearch(history: readonly string[], query: string) {
 		? [trimmed, ...history.filter((item) => normal(item) !== normal(trimmed))].slice(0, 5)
 		: [...history];
 }
+
+export const periods = ["Any time", "7 days", "30 days", "90 days"] as const;
+export type Period = (typeof periods)[number];

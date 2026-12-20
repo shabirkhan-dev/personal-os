@@ -575,7 +575,7 @@ export function EntrySheet({
 	}, [entry]);
 	if (!entry) return null;
 	const remaining = refundable(entry, entries);
-	const linked = entries.some((other) => other.refundOf === entry.id);
+	const linked = Boolean(entry.movedFrom) || entries.some((other) => other.refundOf === entry.id);
 	const special = entry.kind === "refund" || entry.kind === "transfer";
 	return (
 		<Sheet
@@ -610,7 +610,9 @@ export function EntrySheet({
 			<View style={styles.body}>
 				{linked ? (
 					<PoText variant="meta13">
-						Remove linked refunds before changing or deleting the purchase.
+						{entry.movedFrom
+							? "Undo this contribution from Wishlist."
+							: "Remove linked refunds before changing or deleting the purchase."}
 					</PoText>
 				) : null}
 				{special || linked ? (

@@ -1,3 +1,4 @@
+import { useBuyingRoom } from "../hooks/use-buying-room";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { FilterChip } from "@/components/module-ui";
@@ -28,6 +29,7 @@ export function SavingsSheet({
 	onSaved: (message: string) => void;
 }) {
 	const savings = useDreamSavings();
+	const room = useBuyingRoom();
 	const [amount, setAmount] = useState("");
 	const [from, setFrom] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ export function SavingsSheet({
 	const tooMuch = value !== null && line !== null && value > line.room;
 
 	const save = async () => {
-		if (value === null || !line) return;
+		if (value === null || !line || value > left || tooMuch || busy) return;
 		setBusy(true);
 		setError(null);
 		try {
@@ -93,7 +95,7 @@ export function SavingsSheet({
 			action={{
 				label: busy ? "Saving…" : value ? `Move ${compactMoney(value)}` : "Add savings",
 				onPress: () => void save(),
-				disabled: busy || value === null || !line || tooMuch,
+				disabled: busy || value === null || !line || tooMuch || value > left,
 			}}
 		>
 			<TextField
@@ -104,6 +106,18 @@ export function SavingsSheet({
 				suffix="Rs"
 				placeholder="5,000"
 			/>
+			{value !== null && value > left ? (
+				<PoText variant="meta13" tone="textDanger">
+					This exceeds the remaining goal.
+				</PoText>
+			) : null}
+			{room && value !== null ? (
+				<PoText variant="meta13" tone={value > room.available ? "textWarning" : "textSecondary"}>
+					{value > room.available
+						? `This exceeds the cash and budget available after bills and protected savings by ${fullMoney(value - room.available)}.`
+						: `After this transfer, ${fullMoney(room.available - value)} remains within your budget after bills and protected savings.`}
+				</PoText>
+			) : null}
 			{savings.lines.length === 0 ? (
 				<PoText variant="meta13" tone="textWarning">
 					Every budget line is used up this month. Move money between lines in Finance, or wait for

@@ -37,6 +37,8 @@ type Draft = {
 export function ShelfScreen() {
 	const data = useCare();
 	const now = useNow();
+	const [reaction, setReaction] = useState("");
+	const [savingStatus, setSavingStatus] = useState(false);
 	const [open, setOpen] = useState<Product | null>(null);
 	const [draft, setDraft] = useState<Draft | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -48,6 +50,17 @@ export function ShelfScreen() {
 		setNotice("Couldn't save on this phone. Try again.");
 	};
 
+	const changeStatus = (product: Product) => {
+		if (savingStatus) return;
+		setSavingStatus(true);
+		void saveProduct(product)
+			.then(() => {
+				setOpen(null);
+				haptics.success();
+			})
+			.catch(failed("update product"))
+			.finally(() => setSavingStatus(false));
+	};
 	const save = () => {
 		if (!draft) return;
 		const name = draft.name.trim();
@@ -57,7 +70,7 @@ export function ShelfScreen() {
 		}
 		const weeks = Number(draft.weeks.replace(",", "."));
 		saveProduct({
-			...(draft.id ? { id: draft.id } : {}),
+			...(draft.id ? { ...products.find((item) => item.id === draft.id), id: draft.id } : {}),
 			...(draft.photo !== undefined ? { photo: draft.photo } : {}),
 			name,
 			area: draft.area,
@@ -131,12 +144,16 @@ export function ShelfScreen() {
 										key={product.id}
 										accessibilityRole="button"
 										accessibilityLabel={`${product.name}, ${left ? `${left.label} left` : "keep"}`}
-										onPress={() => setOpen(product)}
+										onPress={() => {
+											setReaction("");
+											setOpen(product);
+										}}
 										style={styles.item}
 									>
 										<ProductImage photo={product.photo} size={96} radius={18} />
 										<PoText variant="text14" numberOfLines={1}>
 											{product.name}
+											{product.reaction ? " · reaction" : product.unavailable ? " · out" : ""}
 										</PoText>
 										{left ? <ProgressBar share={left.share} tone={left.tone} /> : null}
 										<PoText
@@ -167,7 +184,44 @@ export function ShelfScreen() {
 								? `Opened ${open.openedOn} · lasts about ${Math.round(open.lastsDays / 7)} weeks${open.price ? ` · ${money(open.price)}` : ""}`
 								: `A tool you keep${open.price ? ` · ${money(open.price)}` : ""}`}
 						</PoText>
-						{open.howTo ? (
+						<PoText variant="meta13">
+							{data.allSteps.filter((step) => step.productId === open.id).length} linked steps.
+							Marking this product unavailable or reporting a reaction pauses those steps.
+						</PoText>
+						<PillButton
+							label={open.unavailable ? "Mark available" : "Out of stock"}
+							variant="secondary"
+							disabled={savingStatus}
+							onPress={() => changeStatus({ ...open, unavailable: !open.unavailable })}
+						/>
+						{open.reaction ? (
+							<>
+								<PoText variant="body15" tone="textWarning">
+									{open.reaction}
+								</PoText>
+								<PillButton
+									label="Clear reaction flag"
+									disabled={savingStatus}
+									variant="secondary"
+									onPress={() => changeStatus({ ...open, reaction: "" })}
+								/>
+							</>
+						) : (
+							<>
+								<TextField
+									label="Reaction you noticed"
+									value={reaction}
+									onChangeText={setReaction}
+								/>
+								<PillButton
+									label="Report reaction and pause"
+									variant="secondary"
+									disabled={savingStatus || !reaction.trim()}
+									onPress={() => changeStatus({ ...open, reaction: reaction.trim().slice(0, 250) })}
+								/>
+							</>
+						)}
+						{open.howTo && !open.reaction ? (
 							<View style={styles.block}>
 								<PoText variant="eyebrow11" tone="textTertiary">
 									How to use

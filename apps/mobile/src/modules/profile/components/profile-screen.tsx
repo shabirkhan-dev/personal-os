@@ -1,3 +1,4 @@
+import { ReviseGoalsSheet } from "@/modules/onboarding/components/revise-goals-sheet";
 import Constants from "expo-constants";
 import { KeyboardAwareScrollView } from "@/components/ui/keyboard-aware-scroll-view";
 import { router } from "expo-router";
@@ -30,7 +31,7 @@ import { useAssistantSettings } from "@/modules/assistant/data/assistant-setting
 import { OWN_AI_PROVIDERS, useOwnAi } from "@/lib/ai/own-ai";
 import { APPROVAL_LABELS } from "@personal-os/domain/assistant";
 
-type OpenSheet = "modules" | "edit" | null;
+type OpenSheet = "goals" | "modules" | "edit" | null;
 
 const goToday = () => router.dismissTo("/");
 
@@ -304,6 +305,12 @@ export function ProfileScreen() {
 							/>
 						)}
 						<SettingsRow
+							icon="Filled/Sparkle"
+							title="Revise goals"
+							meta="Keep your modules and other setup answers"
+							onPress={() => setSheet("goals")}
+						/>
+						<SettingsRow
 							icon="Filled/Play"
 							title="Replay onboarding"
 							meta="Set up Personal OS again"
@@ -346,6 +353,7 @@ export function ProfileScreen() {
 			/>
 
 			<ManageModulesSheet visible={sheet === "modules"} onClose={close} />
+			{sheet === "goals" ? <ReviseGoalsSheet onClose={close} /> : null}
 			<EditProfileSheet visible={sheet === "edit"} onClose={close} />
 		</View>
 	);

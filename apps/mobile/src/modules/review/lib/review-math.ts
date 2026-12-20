@@ -7,6 +7,8 @@
 export type ReviewInput = {
 	/** Local "YYYY-MM-DD" days, oldest first; the last one is today. */
 	days: readonly string[];
+	prayersPerDay?: number;
+	completeWeek?: boolean;
 	prayers: readonly { day: string; status: "prayed" | "late" | "missed" }[];
 	sessions: readonly { startedAt: string; durationMin: number }[];
 	spending: readonly {
@@ -74,12 +76,13 @@ export function buildReview(input: ReviewInput): Review {
 		const late = prayers.filter((log) => log.status === "late").length;
 		const missed = prayers.filter((log) => log.status === "missed").length;
 		const prayed = onTime + late;
+		const target = (input.prayersPerDay ?? 5) * input.days.length;
 		lines.push({
 			key: "prayers",
 			label: "Prayers",
-			value: `${prayed} of 35`,
+			value: target > 0 ? `${prayed} of ${target}` : `${prayed} logged`,
 			detail: `${onTime} on time${late ? `, ${late} late` : ""}${missed ? `, ${missed} missed` : ""}`,
-			share: clamp(prayed / 35),
+			share: target > 0 ? clamp(prayed / target) : null,
 		});
 		if (missed > 2) suggestions.push("Turn on prayer reminders for the ones you missed most.");
 	}
@@ -99,7 +102,11 @@ export function buildReview(input: ReviewInput): Review {
 	const spent = input.spending
 		.filter((entry) => (entry.kind === "spend" || entry.kind === "refund") && inWeek(entry.at))
 		.reduce((sum, entry) => sum + (entry.kind === "refund" ? -entry.amount : entry.amount), 0);
-	if (spent > 0 || input.monthBudget > 0) {
+	if (
+		input.spending.some(
+			(entry) => (entry.kind === "spend" || entry.kind === "refund") && inWeek(entry.at),
+		)
+	) {
 		const weekBudget = (input.monthBudget * 7) / 30;
 		const over = weekBudget > 0 && spent > weekBudget;
 		lines.push({
@@ -112,7 +119,7 @@ export function buildReview(input: ReviewInput): Review {
 						? `${rupees(spent - weekBudget)} over a week's share of your budget`
 						: `${rupees(weekBudget - spent)} under a week's share of your budget`
 					: "No budget set to compare with",
-			share: weekBudget > 0 ? clamp(spent / weekBudget) : null,
+			share: null,
 		});
 		if (over) suggestions.push("Spending ran past the week's share. Look at the biggest line.");
 	}
@@ -131,18 +138,21 @@ export function buildReview(input: ReviewInput): Review {
 
 	const water = input.water.filter((day) => week.has(day.id) && day.ml > 0);
 	if (water.length > 0) {
-		const average = water.reduce((sum, day) => sum + day.ml, 0) / 7;
+		const average = water.reduce((sum, day) => sum + day.ml, 0) / water.length;
 		const goal = input.waterGoalMl;
 		const hit = goal > 0 ? water.filter((day) => day.ml >= goal).length : 0;
 		lines.push({
 			key: "water",
 			label: "Water",
 			value: `${(average / 1000).toFixed(1)} L a day`,
-			detail: goal > 0 ? `Goal reached on ${plural(hit, "day")}` : "On average this week",
+			detail:
+				plural(water.length, "day") +
+				" logged" +
+				(goal > 0 ? " · Goal reached on " + plural(hit, "day") : ""),
 			share: goal > 0 ? clamp(average / goal) : null,
 		});
-		if (goal > 0 && hit < 4)
-			suggestions.push("Water fell short most days. A reminder every 2 h helps.");
+		if (goal > 0 && water.length >= 4 && hit < water.length / 2)
+			suggestions.push("Below goal on most logged days. Try a water reminder.");
 	}
 
 	const nights = input.sleep
@@ -162,7 +172,7 @@ export function buildReview(input: ReviewInput): Review {
 			suggestions.push("Sleep averaged under 6.5 h. Try winding down 30 minutes earlier.");
 	}
 
-	if (input.hasCare) {
+	if (input.hasCare && input.care.some((day) => week.has(day.id))) {
 		const careDays = input.care.filter((day) => week.has(day.id) && day.finished.length > 0).length;
 		lines.push({
 			key: "care",
@@ -178,7 +188,10 @@ export function buildReview(input: ReviewInput): Review {
 	// Today counts once it's kept; until then the day isn't over.
 	const today = input.days[input.days.length - 1];
 	const minimum = input.minimum.filter(
-		(day) => week.has(day.id) && day.total > 0 && (day.id !== today || day.kept >= day.total),
+		(day) =>
+			week.has(day.id) &&
+			day.total > 0 &&
+			(input.completeWeek || day.id !== today || day.kept >= day.total),
 	);
 	if (minimum.length > 0) {
 		const kept = minimum.filter((day) => day.kept >= day.total).length;
@@ -198,4 +211,48 @@ export function buildReview(input: ReviewInput): Review {
 		suggestions.push("A steady week. Keep the same plan for the next one.");
 	}
 	return { lines, suggestions: suggestions.slice(0, 3) };
+}
+
+export function compareWeeks(input: ReviewInput, now: Date) {
+	const last = lastSevenDays(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
+	const prior = buildReview({ ...input, days: last, completeWeek: true });
+	const current = buildReview(input);
+	return {
+		...current,
+		lines: current.lines.map((line) => {
+			const before = prior.lines.find((other) => other.key === line.key);
+			return {
+				key: line.key,
+				label: line.label,
+				value: line.value,
+				share: line.share,
+				detail:
+					line.detail +
+					" · " +
+					last[0] +
+					" – " +
+					last[6] +
+					(before ? " · " + before.value + " (" + before.detail + ")" : " · No earlier logs"),
+			};
+		}),
+	};
+}
+
+export function reviewPlan(change: string, now: Date) {
+	const monday = new Date(
+		now.getFullYear(),
+		now.getMonth(),
+		now.getDate() - ((now.getDay() + 6) % 7),
+	);
+	return {
+		id: "review-" + localDay(monday),
+		title: change,
+		date: localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
+		start: null,
+		end: null,
+		endDate: null,
+		note: "Chosen in Weekly review",
+		tone: "statusViolet" as const,
+		createdAt: now.toISOString(),
+	};
 }

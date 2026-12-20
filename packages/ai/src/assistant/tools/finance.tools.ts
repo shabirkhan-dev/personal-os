@@ -655,6 +655,7 @@ const deleteEntry = defineTool({
 		const { storedEntries, bills } = await load(ctx);
 		const entry = storedEntries.find((each) => each.id === input.id);
 		if (!entry) throw new ToolError("No entry has that id. Find it with find_entries.");
+		if (entry.movedFrom) throw new ToolError("Undo the linked contribution in Wishlist.");
 		if (storedEntries.some((other) => other.refundOf === entry.id))
 			throw new ToolError("Remove the linked refunds first.");
 		const undo: UndoWrite[] = [{ collection: ENTRIES, id: entry.id, previous: entry }];

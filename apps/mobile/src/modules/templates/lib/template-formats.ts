@@ -26,7 +26,7 @@ export type TemplateFormat = {
 };
 
 const VISUALS =
-	'Include a short custom category and a media object for every exercise. Generate an original, simple exercise pictogram as media.drawing, an array of 1–16 polylines. Each line contains 2–24 pairs of x,y coordinates flattened into numbers from 0 to 100, origin at top left. Example for a plank {"category":"Core","media":{"drawing":[[10,70,65,42,67,70,78,70],[75,37,81,42,76,48,70,43,75,37]]}}. No SVG or markup. Optional media.image and media.animation are direct HTTPS image links and media.video is a Google Drive file link. Only use real links supplied by the user.';
+	"Include a short custom category. Only when the user provides real demonstration links, include optional media.image or media.animation (direct HTTPS image), or media.video (Google Drive file link). Never invent URLs or generate drawings. Otherwise omit media.";
 const SLOTS = "breakfast, lunch, snack, dinner, bed";
 const PATTERNS =
 	"push, vertical-push, dip, pull, row, lever, squat, hinge, lunge, core, handstand, conditioning, mobility, run, boxing, sport, gym";

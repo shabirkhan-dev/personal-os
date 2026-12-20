@@ -1,3 +1,5 @@
+import { useExercisePhoto } from "../hooks/use-exercise-photos";
+import { pickPhoto, forgetLocalPhoto, PHOTO_MESSAGES } from "@/lib/photos/pick-photo";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
@@ -90,6 +92,25 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 	const { colors } = usePoTheme();
 	const { token, status } = useAuth();
 	const data = useTraining();
+	const local = useExercisePhoto(id);
+	const [selected, setSelected] = useState<string | null | undefined>(undefined);
+	const pending = useRef<string | null>(null);
+	const kept = selected === undefined ? local.uri : selected;
+	useEffect(() => () => forgetLocalPhoto(pending.current), []);
+	const choose = async () => {
+		setUploading("image");
+		const result = await pickPhoto("library", "exercise-photos", null);
+		setUploading(null);
+		if (result.status === "canceled") return;
+		if (result.status !== "ok") {
+			setNotice(PHOTO_MESSAGES[result.status]);
+			return;
+		}
+		forgetLocalPhoto(pending.current);
+		pending.current = result.uri;
+		setSelected(result.uri);
+		setNotice(null);
+	};
 	const current = id ? exerciseById(id) : null;
 	const [draft, setDraft] = useState<Draft>(() => draftOf(current));
 	// Filled once saved exercises have loaded, so editing shows the saved values.
@@ -193,6 +214,10 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 		setNotice(null);
 		try {
 			await saveExercise(exercise);
+			if (selected !== undefined) {
+				await local.save(exercise.id, selected ?? undefined);
+				pending.current = null;
+			}
 			haptics.success();
 			trainingRoutes.back("/training/exercises");
 		} catch (error) {
@@ -214,6 +239,7 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 					style: "destructive",
 					onPress: () => {
 						deleteExercise(id)
+							.then(() => local.save(id))
 							.then(() => trainingRoutes.back("/training/exercises"))
 							.catch((error: unknown) => {
 								console.error("[training] could not delete the exercise", error);
@@ -244,25 +270,27 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 						</Pressable>
 					) : null}
 				</View>
-				<PillButton
-					label={
-						uploading === slot
-							? "Uploading…"
-							: value
-								? `Replace ${label.toLowerCase()}`
-								: `Upload ${label.toLowerCase()}`
-					}
-					variant="secondary"
-					disabled={uploading !== null}
-					accessory={
-						uploading === slot ? (
-							<ActivityIndicator size="small" color={colors.textPrimary} />
-						) : undefined
-					}
-					onPress={() => void pick(slot)}
-				/>
+				{signedIn ? (
+					<PillButton
+						label={
+							uploading === slot
+								? "Uploading…"
+								: value
+									? `Replace ${label.toLowerCase()}`
+									: `Upload ${label.toLowerCase()}`
+						}
+						variant="secondary"
+						disabled={uploading !== null}
+						accessory={
+							uploading === slot ? (
+								<ActivityIndicator size="small" color={colors.textPrimary} />
+							) : undefined
+						}
+						onPress={() => void pick(slot)}
+					/>
+				) : null}
 				<TextField
-					label={`Or a link to the ${label.toLowerCase()}`}
+					label={`Link to the ${label.toLowerCase()}`}
 					value={value ?? ""}
 					onChangeText={(text) => setMedia({ [slot]: text.trim() || undefined })}
 					placeholder="https://…"
@@ -279,9 +307,37 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 				eyebrow={id ? "Your exercise" : "New exercise"}
 				title={previewName || "Make an exercise"}
 			/>
-			{previewName && (draft.media.image || draft.media.animation || draft.media.drawing) ? (
-				<ExerciseDemo media={draft.media} name={previewName} photo="" height={200} radius={24} />
-			) : null}
+			<Card>
+				{kept || draft.media.image || draft.media.animation ? (
+					<ExerciseDemo
+						media={kept ? { image: kept } : draft.media}
+						name={previewName}
+						photo=""
+						height={200}
+						radius={12}
+					/>
+				) : null}
+				<PillButton
+					label={kept ? "Replace photo" : "Choose a photo"}
+					variant="secondary"
+					disabled={uploading !== null || saving}
+					onPress={() => void choose()}
+				/>
+				{kept ? (
+					<PillButton
+						label="Remove local photo"
+						variant="ghost"
+						onPress={() => {
+							forgetLocalPhoto(pending.current);
+							pending.current = null;
+							setSelected(null);
+						}}
+					/>
+				) : null}
+				<PoText variant="meta13" tone="textSecondary">
+					Saved on this device only. Takes priority over linked media.
+				</PoText>
+			</Card>
 			<Card>
 				<TextField
 					label="Name"
@@ -378,8 +434,8 @@ export function ExerciseEditorScreen({ id }: { id?: string }) {
 			</Card>
 			<Card>
 				<Section
-					title="Photo and animation"
-					hint="JPEG, PNG, WebP or GIF up to 15 MB. Kept for offline use after the first view."
+					title="Online media"
+					hint="Use a direct HTTPS link. Signed-in uploads go to account storage."
 				/>
 				{mediaRow("image", "Photo")}
 				{mediaRow("animation", "Animation")}

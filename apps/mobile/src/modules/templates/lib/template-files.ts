@@ -333,7 +333,7 @@ function previewOf(file: TemplateFile): PackItem[] {
 				subtitle: `${exercise.pattern} · level ${exercise.level}${exercise.equipment.length ? ` · ${exercise.equipment.join(", ")}` : ""}`,
 				detail: [
 					...exercise.cues.filter(Boolean),
-					...(exercise.media?.drawing ? ["Offline illustration"] : []),
+
 					...(exercise.media?.image || exercise.media?.animation
 						? ["Loads an external image"]
 						: []),

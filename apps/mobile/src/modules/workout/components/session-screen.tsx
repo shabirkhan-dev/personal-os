@@ -15,7 +15,6 @@ import { useTraining } from "../hooks/use-training";
 import { clockTime, negativeSplit, paceOf } from "../lib/training-math";
 import { FEELS } from "../lib/training-model";
 import { Card, CardHead } from "./home-cards";
-import { TrainingImage } from "./training-image";
 import { TrainingScreen } from "./training-screen";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -93,7 +92,6 @@ export function SessionScreen({ id }: { id: string }) {
 				eyebrow={`${DAYS[started.getDay()]} ${started.getDate()} ${MONTHS[started.getMonth()]} · ${clockOf(minutesOf(started))} · ${session.title}`}
 				title={session.distanceKm ? `${session.distanceKm.toFixed(2)} km` : session.title}
 			/>
-			<TrainingImage size={140} fill radius={28} />
 			<View style={styles.stats}>
 				{stats.map((stat) => (
 					<View key={stat.label} style={[styles.stat, { backgroundColor: colors.bgSurface }]}>

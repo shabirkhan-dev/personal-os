@@ -5,7 +5,6 @@ import { PoText } from "@/components/ui/po-text";
 import { usePoTheme } from "@/theme";
 import { weekKind } from "../lib/programs/engine";
 import type { ProgramDef, ProgramLevel } from "../lib/programs/program-model";
-import { TrainingImage } from "./training-image";
 
 const LEVEL_LABELS: Record<ProgramLevel, string> = {
 	beginner: "Beginner",
@@ -61,7 +60,6 @@ export function ProgramRow({
 				},
 			]}
 		>
-			<TrainingImage photo={program.photo} size={72} radius={18} />
 			<View style={styles.flex}>
 				<PoText variant="row15">{program.title}</PoText>
 				<PoText variant="meta13" tone="textSecondary" numberOfLines={2}>

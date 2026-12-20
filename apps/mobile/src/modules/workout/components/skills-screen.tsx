@@ -17,7 +17,6 @@ import { useTraining } from "../hooks/use-training";
 import { SPORT_LABELS, type Skill, type Sport } from "../lib/training-model";
 import { trainingAiMessage, useTrainingAi } from "../services/training-ai";
 import { SPORT_TONES } from "./home-cards";
-import { TrainingImage } from "./training-image";
 import { TrainingScreen } from "./training-screen";
 
 const PHOTO_BY_SPORT: Partial<Record<Sport, string>> = {
@@ -109,7 +108,6 @@ export function SkillsScreen() {
 						onPress={() => setOpen(skill)}
 						style={[styles.skill, { backgroundColor: colors.bgSurface }]}
 					>
-						<TrainingImage photo={skill.photo} size={64} radius={16} />
 						<View style={styles.flex}>
 							<View style={styles.head}>
 								<PoText variant="title18" style={styles.flex} numberOfLines={1}>

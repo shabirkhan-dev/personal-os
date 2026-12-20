@@ -14,7 +14,6 @@ import { buildWeek, type SlotState, slotState, weekdayShort, withSlot } from "..
 import { SPORT_LABELS } from "../lib/training-model";
 import { trainingRoutes } from "../navigation";
 import { SPORT_TONES } from "./home-cards";
-import { TrainingImage } from "./training-image";
 import { TrainingScreen } from "./training-screen";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -196,7 +195,6 @@ export function WeekScreen() {
 								onPress={() => editing && setDay(editing, id)}
 								style={styles.option}
 							>
-								<TrainingImage photo={template?.photo ?? null} size={40} radius={10} />
 								<View style={styles.flex}>
 									<PoText variant="row15">{template?.title ?? "Rest"}</PoText>
 									<PoText variant="meta13" tone="textSecondary">

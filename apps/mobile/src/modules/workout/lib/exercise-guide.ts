@@ -1,4 +1,3 @@
-import { parseDrawing } from "./illustration";
 import { STARTERS } from "./starters";
 /**
  * Exercises are the person's own: added by hand, made with AI or imported from a template file.
@@ -73,7 +72,6 @@ export type ExerciseUnit = "reps" | "s" | "min";
 
 /** Media someone added: photos and animations on R2, a video as a Google Drive link. */
 export type ExerciseMedia = {
-	drawing?: number[][];
 	image?: string;
 	/** An animated GIF or WebP. */
 	animation?: string;
@@ -187,14 +185,13 @@ export const httpsUrl = (value: unknown): string | undefined => {
 function parseMedia(raw: unknown): ExerciseMedia | undefined {
 	if (typeof raw !== "object" || raw === null) return undefined;
 	const record = raw as Record<string, unknown>;
-	const drawing = parseDrawing(record.drawing);
+
 	const image = httpsUrl(record.image);
 	const animation = httpsUrl(record.animation);
 	const video =
 		typeof record.video === "string" && driveFileId(record.video) ? record.video : undefined;
-	if (!drawing && !image && !animation && !video) return undefined;
+	if (!image && !animation && !video) return undefined;
 	return {
-		...(drawing ? { drawing } : {}),
 		...(image ? { image } : {}),
 		...(animation ? { animation } : {}),
 		...(video ? { video } : {}),

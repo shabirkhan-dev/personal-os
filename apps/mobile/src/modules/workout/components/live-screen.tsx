@@ -268,7 +268,7 @@ export function LiveScreen() {
 					title={exercise.name}
 				/>
 				<View>
-					<ExerciseDemo name={exercise.name} photo={exercise.photo} height={156} />
+					<ExerciseDemo name={exercise.name} photo={exercise.photo} height={200} />
 					<View style={styles.overlay}>
 						{guided ? <DemoChip icon="Help" label="How to" onPress={() => setHowTo(true)} /> : null}
 						<View style={styles.flex} />
@@ -596,21 +596,14 @@ export function LiveScreen() {
 const styles = StyleSheet.create({
 	flex: { flex: 1 },
 	body: { gap: 12, paddingBottom: 12 },
-	overlay: {
-		position: "absolute",
-		left: 16,
-		right: 16,
-		bottom: 16,
-		flexDirection: "row",
-		alignItems: "center",
-	},
+	overlay: { minHeight: 44, flexDirection: "row", alignItems: "center" },
 	chip: {
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 8,
 		paddingHorizontal: 12,
-		paddingVertical: 8,
-		borderRadius: 16,
+		minHeight: 44,
+		borderRadius: 24,
 		opacity: 0.9,
 	},
 	setRow: { flexDirection: "row", alignItems: "center" },

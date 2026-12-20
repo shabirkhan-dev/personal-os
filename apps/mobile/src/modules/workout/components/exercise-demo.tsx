@@ -1,111 +1,86 @@
+import { Image } from "expo-image";
 import { useState } from "react";
-import type { ExerciseMedia } from "../lib/exercise-guide";
-import { Image as RemoteImage } from "expo-image";
 import { StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
-import { usePoTheme } from "@/theme";
-import { useCatalog, useGuide } from "../hooks/use-catalog";
-import { TrainingImage } from "./training-image";
+import { PoText } from "@/components/ui/po-text";
+import { useCatalog } from "../hooks/use-catalog";
+import { useExercisePhoto } from "../hooks/use-exercise-photos";
+import type { ExerciseMedia } from "../lib/exercise-guide";
 
-/**
- * An exercise as the person added it: an animation plays on its own (cached for the gym), a photo
- * is shown still; without either, a plain tile. Reduced motion shows stills.
- */
-export function ExerciseDemo({
-	name,
-	photo,
-	media,
-	height,
-	radius = 28,
-}: {
+import { STARTERS } from "../lib/starters";
+
+const originals = new Map<string, { source: number; credit: string }>([
+	[
+		"starter-goblet",
+		{ source: require("../../../../assets/training/goblet-squat.jpg"), credit: "philip" },
+	],
+	[
+		"starter-lunge",
+		{ source: require("../../../../assets/training/reverse-lunge.jpg"), credit: "philip" },
+	],
+	[
+		"starter-press",
+		{ source: require("../../../../assets/training/floor-press.jpg"), credit: "wger contributor" },
+	],
+]);
+
+type Props = {
 	name: string;
-	photo: string;
+	photo?: string;
 	media?: ExerciseMedia;
 	height: number;
 	radius?: number;
-}) {
-	const { colors } = usePoTheme();
+	thumb?: boolean;
+};
+export function ExerciseDemo({ name, media, height, radius = 20, thumb = false }: Props) {
+	const exercise = useCatalog((state) => state.byName.get(name));
+	const { uri } = useExercisePhoto(exercise?.id);
 	const reduceMotion = useReducedMotion();
-	const guide = useGuide(name);
-	const pattern = useCatalog((state) => state.byName.get(name)?.pattern);
-	const [failed, setFailed] = useState("");
-	const source = media ?? guide?.media;
-	const remote = source?.animation ?? source?.image;
-	const box = [styles.box, { height, borderRadius: radius, backgroundColor: colors.bgSubtle }];
-	const label = `${name} demonstration`;
-
-	if (remote && failed !== remote) {
-		return (
-			<View style={box} accessible accessibilityRole="image" accessibilityLabel={label}>
-				<RemoteImage
-					onError={() => setFailed(remote)}
-					source={{ uri: remote }}
-					contentFit="cover"
-					autoplay={!reduceMotion}
-					cachePolicy="disk"
-					transition={150}
-					style={StyleSheet.absoluteFill}
-				/>
-			</View>
-		);
-	}
+	const [failed, setFailed] = useState<string[]>([]);
+	const links = media ?? exercise?.media;
+	const candidates =
+		thumb || reduceMotion ? [links?.image, links?.animation] : [links?.animation, links?.image];
+	const url = [...(media ? [] : [uri]), ...candidates].find(
+		(value) => value && !failed.includes(value),
+	);
+	// A starter can be renamed in the editor. Never show the old movement for a new name.
+	const original =
+		exercise && !media && STARTERS.some((item) => item.id === exercise.id && item.name === name)
+			? originals.get(exercise.id)
+			: undefined;
+	const source = url ? { uri: url } : original?.source;
+	if (!source) return null;
 	return (
-		<TrainingImage
-			photo={name === "Easy freestyle" ? "swimming" : (pattern ?? photo)}
-			drawing={source?.drawing}
-			size={height}
-			fill
-			radius={radius}
-		/>
+		<View style={thumb ? undefined : styles.full}>
+			<Image
+				accessibilityLabel={name + " demonstration"}
+				source={source}
+				contentFit="contain"
+				autoplay={!thumb && !reduceMotion}
+				cachePolicy="disk"
+				onError={() => {
+					if (url) setFailed((ids) => [...ids, url]);
+				}}
+				style={{ width: thumb ? height : "100%", height, borderRadius: radius }}
+			/>
+			{!thumb && !url && original ? (
+				<PoText variant="meta13" tone="textSecondary">
+					{original.credit + " · wger · CC BY-SA 4.0"}
+				</PoText>
+			) : null}
+		</View>
 	);
 }
-
-/** A small still of the exercise for lists: the person's photo or animation, or a plain tile. */
 export function ExerciseThumb({
 	name,
-	photo,
 	size,
 	radius = 12,
 }: {
 	name: string;
-	photo: string;
+	photo?: string;
 	size: number;
 	radius?: number;
 }) {
-	const { colors } = usePoTheme();
-	const guide = useGuide(name);
-	const pattern = useCatalog((state) => state.byName.get(name)?.pattern);
-	const [failed, setFailed] = useState("");
-	const style = {
-		width: size,
-		height: size,
-		borderRadius: radius,
-		backgroundColor: colors.bgSubtle,
-	};
-	const remote = guide?.media?.image ?? guide?.media?.animation;
-	if (remote && failed !== remote) {
-		return (
-			<RemoteImage
-				onError={() => setFailed(remote)}
-				source={{ uri: remote }}
-				contentFit="cover"
-				autoplay={false}
-				cachePolicy="disk"
-				style={style}
-				accessibilityIgnoresInvertColors
-			/>
-		);
-	}
-	return (
-		<TrainingImage
-			photo={name === "Easy freestyle" ? "swimming" : (pattern ?? photo)}
-			drawing={guide?.media?.drawing}
-			size={size}
-			radius={radius}
-		/>
-	);
+	return <ExerciseDemo name={name} height={size} radius={radius} thumb />;
 }
-
-const styles = StyleSheet.create({
-	box: { width: "100%", overflow: "hidden" },
-});
+const styles = StyleSheet.create({ full: { width: "100%", gap: 4 } });

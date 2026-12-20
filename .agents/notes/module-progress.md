@@ -21,8 +21,17 @@ Baseline is main at ed32a56, after PRs #116–132. Earlier features are the star
 | 15 | Assistant | Preview, approve, recover and undo multi-step actions with permissions | Implemented · review pending |
 | 16 | Search | Answer historical queries with date filters and links to source records | Implemented · review pending |
 | 17 | Templates | Preview, customize and safely reapply plans without duplicates | Implemented · review pending |
-| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Next |
-| 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Queued |
+| 18 | Profile and Settings | Review privacy, export, restore and preferences across account changes | Implemented · review pending |
+| 19 | Onboarding | Resume progressive setup, revise goals and preserve existing choices | Implemented · review pending |
+
+## Release checklist
+
+The module sections below are a chronological record. Follow this checklist for the current next steps.
+
+- [ ] Review the stacked changes from #133 through #136, then #138 onward in the order below. Start on Daily Life. Confirm the base before each merge and run CI on the resulting main comparison.
+- [ ] On a phone, verify offline launch, background and restart, accessibility with larger text, notification permissions, and account sync. Include day rollover and time zone changes. Record device, OS version and result for each module below.
+- [ ] Test upgrading from v0.8.1-beta.1 with a backup. Check transfers and refunds across all active clients before enabling shared use. Choose a daily backup folder again for each account.
+- [ ] Review restore on disposable test data, grant and revoke permissions, and verify goal changes preserve modules. Resolve device findings before publishing a build.
 
 ## Completion checks
 
@@ -158,7 +167,22 @@ Audit found that Later only hid an ID, manual blocks did not appear in Now, cust
 - Search by YYYY-MM-DD, or combine words with a 7, 30 or 90 day window. Show total matches and dates. Open matching transactions, training sessions and calendar events. Distinguish transfers and refunds.
 - 476 tests passed. Health links open the relevant list. Dates for applications and clothes reflect creation. Calendar indexes the saved start date. Verify route loading on device. Templates follow.
 
-## Templates · pos-104
+## Templates · [pos-104](https://github.com/shabirkhan-dev/personal-os/pull/154)
 
 - Check live data when opening and applying a template. Skip matching records, protect challenge progress, filter repeated routine steps and let people select individual budget and minimum items. Preview product and area additions and confirm replacements.
 - 478 tests passed. Duplicate detection uses saved IDs and normalized names or card content. Renamed records with new IDs can appear new. Verify partial failures, repeat imports and capacity limits on device. Profile and Settings follow.
+
+## Profile and Settings · [pos-105](https://github.com/shabirkhan-dev/personal-os/pull/155)
+
+- Separate daily backup settings by account and restrict cleanup to that schedule's files. Pause unassigned legacy schedules until the folder is chosen again. Automatic writes check storage ownership. Confirm sharing readable files and preview new, matching and removed records before restore.
+- Default to keeping local setup, home, profile and theme. Module settings still restore with their records. Reject duplicate or missing record IDs. 481 tests passed. Test account changes, permissions, folder access and photo restore on device. Restore spans files and database writes and is not atomic. Onboarding follows.
+
+## Onboarding · [pos-106](https://github.com/shabirkhan-dev/personal-os/pulls?q=is%3Apr+head%3Aagent%2Fmobile%2Fonboarding-revisions)
+
+- Save setup steps immediately, flush pending edits when the app backgrounds and serialize draft writes and deletion. Preserve manual module choices through ranked goal edits, spoken corrections and resumed setup. Old drafts infer manual selection when it differs from the recommended list.
+- Profile now offers Revise goals separately from Replay onboarding. Review the suggested modules, save a new ranking or dismiss without changing the existing setup.
+- Verify backgrounding, force-close, offline resume and sign-in on device. A forced exit before a pending save completes can lose the latest keystrokes.
+
+## Combined validation
+
+All 19 modules have implementation and local checks. The four workspace suites passed with 450 mobile, 33 domain, 28 AI and 110 API tests using local PostgreSQL for the API. Workspace type checks, architecture, lint with warnings and Android Expo export passed. This checks bundling only. The published beta predates these branches. Review and device verification remain open, starting with Daily Life.

@@ -73,8 +73,8 @@ function entryItem(entry: Entry): ListItem {
 	return {
 		id: entry.id,
 		title: entry.title,
-		subtitle: `${entry.kind === "income" ? "Income" : CATEGORY_SHORT[entry.category]} · ${dayLabel(new Date(entry.at))}`,
-		value: `${entry.kind === "income" ? "+" : "–"} ${rupees(entry.amount)}`,
+		subtitle: `${entry.kind === "transfer" ? "Transfer" : entry.kind === "refund" ? "Refund" : entry.kind === "income" ? "Income" : CATEGORY_SHORT[entry.category]} · ${dayLabel(new Date(entry.at))}`,
+		value: `${entry.kind === "transfer" ? "↔" : entry.kind === "spend" ? "–" : "+"} ${rupees(entry.amount)}`,
 		tone: entry.kind === "income" ? "success" : "neutral",
 		link: { screen: "finance-history" },
 	};
@@ -238,7 +238,7 @@ const findEntries = defineTool({
 	input: z
 		.object({
 			query: z.string().trim().max(60).optional(),
-			kind: z.enum(["spend", "income"]).optional(),
+			kind: z.enum(["spend", "income", "transfer", "refund"]).optional(),
 			line: z.enum(CATEGORIES).optional().describe("Budget line."),
 			from: z.iso.date().optional().describe("First day, 'YYYY-MM-DD' in the person's zone."),
 			to: z.iso.date().optional().describe("Last day, included."),
@@ -252,7 +252,11 @@ const findEntries = defineTool({
 		const words = (input.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
 		const found = entries
 			.filter((entry) => !input.kind || entry.kind === input.kind)
-			.filter((entry) => !input.line || (entry.kind === "spend" && entry.category === input.line))
+			.filter(
+				(entry) =>
+					!input.line ||
+					((entry.kind === "spend" || entry.kind === "refund") && entry.category === input.line),
+			)
 			.filter((entry) => !input.from || entry.at.slice(0, 10) >= input.from)
 			.filter((entry) => !input.to || entry.at.slice(0, 10) <= input.to)
 			.filter((entry) =>
@@ -651,6 +655,9 @@ const deleteEntry = defineTool({
 		const { storedEntries, bills } = await load(ctx);
 		const entry = storedEntries.find((each) => each.id === input.id);
 		if (!entry) throw new ToolError("No entry has that id. Find it with find_entries.");
+		if (entry.movedFrom) throw new ToolError("Undo the linked contribution in Wishlist.");
+		if (storedEntries.some((other) => other.refundOf === entry.id))
+			throw new ToolError("Remove the linked refunds first.");
 		const undo: UndoWrite[] = [{ collection: ENTRIES, id: entry.id, previous: entry }];
 		await save(ctx, ENTRIES, entry.id, entry, true);
 		const bill = entry.billId ? bills.find((each) => each.id === entry.billId) : undefined;

@@ -1,3 +1,4 @@
+import { extend } from "../lib/extension";
 import { ModePicker, emptyInput } from "./mode-picker";
 import { contextFor, type Adjustment } from "../lib/modes";
 import { ConstraintFields, type Constraints } from "./constraint-fields";
@@ -49,7 +50,7 @@ type Draft = Constraints & {
 export function PlanScreen() {
 	const daily = useDailyToday();
 	const calendar = useCalendar(daily.today, daily.today);
-	const { later } = useLocalSearchParams<{ later?: string }>();
+	const { later, extend: extension } = useLocalSearchParams<{ later?: string; extend?: string }>();
 	if (daily.data.loading || calendar.loading || daily.data.error)
 		return (
 			<DailyScreen>
@@ -58,17 +59,27 @@ export function PlanScreen() {
 				</PoText>
 			</DailyScreen>
 		);
-	return <PlanEditor key={daily.today} daily={daily} calendar={calendar} later={later} />;
+	return (
+		<PlanEditor
+			key={daily.today}
+			daily={daily}
+			calendar={calendar}
+			later={later}
+			extension={extension}
+		/>
+	);
 }
 
 function PlanEditor({
 	daily,
 	calendar,
 	later,
+	extension,
 }: {
 	daily: ReturnType<typeof useDailyToday>;
 	calendar: ReturnType<typeof useCalendar>;
 	later: string | undefined;
+	extension: string | undefined;
 }) {
 	const { colors } = usePoTheme();
 	const { data, sources, now, today, saved, log } = daily;
@@ -86,8 +97,8 @@ function PlanEditor({
 	};
 	const [input, setInput] = useState(emptyInput);
 	const [mode, setMode] = useState<Adjustment>("Catch up");
-	const [target, setTarget] = useState(later);
-	const [preview, setPreview] = useState(Boolean(later));
+	const [target, setTarget] = useState(extension ?? later);
+	const [preview, setPreview] = useState(Boolean(target));
 	const [saving, setSaving] = useState(false);
 	const appointments = todayTimeline([], calendar.items, today, calendar.events).filter(
 		(row) => !row.allDay && !row.done,
@@ -99,16 +110,19 @@ function PlanEditor({
 	const [thinking, setThinking] = useState(false);
 	const ai = useDailyAi();
 	const items = withDone(blocks, sources, log?.activities);
-	const suggestion = propose(
-		blocks,
-		items,
-		appointments,
-		data.settings,
-		minutesOf(now),
-		mode,
-		target,
-		contextFor(mode, input),
-	);
+	const suggestion =
+		extension && target
+			? extend(blocks, items, appointments, target, minutesOf(now), data.settings)
+			: propose(
+					blocks,
+					items,
+					appointments,
+					data.settings,
+					minutesOf(now),
+					mode,
+					target,
+					contextFor(mode, input),
+				);
 	const conflicts = collisions(
 		items.filter((item) => !item.done && item.activity?.state !== "skipped"),
 		appointments,
@@ -271,7 +285,9 @@ function PlanEditor({
 				title="Plan the day"
 			/>
 			<Card tone="accent">
-				<PoText variant="title18">{target ? "Find a later time" : "Adjust my day"}</PoText>
+				<PoText variant="title18">
+					{target ? (extension ? "Extend this block" : "Find a later time") : "Adjust my day"}
+				</PoText>
 				<PoText variant="meta13" tone="textSecondary">
 					Keep appointments, fixed blocks, task order and buffers in place. Shorten only where you
 					set a minimum. Changes stay here until you save.

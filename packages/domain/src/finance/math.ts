@@ -20,7 +20,13 @@ export function total(items: readonly { amount: number }[]): number {
 }
 
 export const spends = (entries: readonly Entry[]) =>
-	entries.filter((entry) => entry.kind === "spend");
+	entries
+		.filter((entry) => entry.kind === "spend" || entry.kind === "refund")
+		.map((entry) =>
+			entry.kind === "refund"
+				? Object.assign({}, entry, { amount: -Math.abs(entry.amount) })
+				: entry,
+		);
 
 export const incomes = (entries: readonly Entry[]) =>
 	entries.filter((entry) => entry.kind === "income");
@@ -55,7 +61,8 @@ export function balanceNow(settings: FinanceSettings, entries: readonly Entry[])
 	let balance = settings.balance;
 	for (const entry of entries) {
 		if (Date.parse(entry.at) <= since) continue;
-		balance += entry.kind === "income" ? entry.amount : -entry.amount;
+		if (entry.kind !== "transfer")
+			balance += entry.kind === "spend" ? -entry.amount : Math.abs(entry.amount);
 	}
 	return roundCents(balance);
 }

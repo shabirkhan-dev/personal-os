@@ -37,6 +37,13 @@ export function CloseScreen() {
 function Reflection({ day }: { day: ReturnType<typeof useDailyToday> }) {
 	const { colors } = usePoTheme();
 	const { data, sources, now, today, log, kept, total, streak, agenda } = day;
+	const [excludedTimes, setExcluded] = useState(() => log?.excludedTimes ?? []);
+	const timed = agenda.filter(
+		(item) =>
+			item.activity?.state === "completed" &&
+			item.activity.elapsed >= 60000 &&
+			item.activity.elapsed <= 600 * 60000,
+	);
 	const [carry, setCarry] = useState(() => log?.carry?.map((item) => item.id) ?? []);
 	const [saveError, setError] = useState(false);
 	const options = carryOptions(agenda);
@@ -50,7 +57,7 @@ function Reflection({ day }: { day: ReturnType<typeof useDailyToday> }) {
 
 	const close = () => {
 		setSaving(true);
-		closeDay(today, { energy, good, kept, total, carry: carryBlocks(agenda, carry) })
+		closeDay(today, { energy, good, kept, total, excludedTimes, carry: carryBlocks(agenda, carry) })
 			.then(() => {
 				haptics.success();
 				router.back();
@@ -91,6 +98,28 @@ function Reflection({ day }: { day: ReturnType<typeof useDailyToday> }) {
 						variant="meta13"
 						tone="textSecondary"
 					>{`Timed blocks · ${summary.tracked} min tracked vs ${summary.planned} min planned`}</PoText>
+				) : null}
+				{timed.length ? (
+					<>
+						<PoText variant="row15">Use these times for future estimates</PoText>
+						<PoText variant="meta13" tone="textSecondary">
+							Uncheck a session if you left the timer running. Your history stays intact.
+						</PoText>
+						{timed.map((item) => (
+							<CheckRow
+								key={item.id}
+								label={item.title}
+								value={Math.round((item.activity?.elapsed ?? 0) / 60000) + " min"}
+								done={!excludedTimes.includes(item.id)}
+								tone="textSecondary"
+								onPress={() =>
+									setExcluded((ids) =>
+										ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id],
+									)
+								}
+							/>
+						))}
+					</>
 				) : null}
 				{options.length ? (
 					<>

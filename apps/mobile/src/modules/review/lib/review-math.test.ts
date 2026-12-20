@@ -1,6 +1,12 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { buildReview, lastSevenDays, type ReviewInput } from "./review-math";
+import {
+	compareWeeks,
+	reviewPlan,
+	buildReview,
+	lastSevenDays,
+	type ReviewInput,
+} from "./review-math";
 
 const now = new Date(2026, 10, 26, 18, 0);
 const days = lastSevenDays(now);
@@ -85,6 +91,7 @@ describe("weekly review", () => {
 		const rough = buildReview({
 			...empty,
 			hasCare: true,
+			care: [{ id: days[0]!, finished: [] }],
 			prayers: Array.from({ length: 5 }, () => ({ day: days[2] ?? "", status: "missed" as const })),
 			water: [{ id: days[3] ?? "", ml: 500 }],
 			waterGoalMl: 2500,
@@ -100,4 +107,27 @@ describe("weekly review", () => {
 		const kept = buildReview({ ...empty, minimum: [{ id: today, kept: 3, total: 3 }] });
 		expect(kept.lines[0]?.value).toBe("Kept 1 of 1");
 	});
+});
+test("compare logged days without imputing missing water and respect practice", () => {
+	const review = compareWeeks(
+		{
+			...empty,
+			water: [
+				{ id: "2026-11-18", ml: 1200 },
+				{ id: "2026-11-24", ml: 1500 },
+			],
+			prayersPerDay: 2,
+			prayers: [{ day: "2026-11-24", status: "prayed" }],
+		},
+		now,
+	);
+	expect(review.lines[0]?.value).toBe("1 of 14");
+	expect(review.lines[1]?.value).toBe("1.5 L a day");
+	expect(review.lines[1]?.detail).toContain("1.2 L");
+});
+test("one calendar choice per local week across year boundaries", () => {
+	const sunday = reviewPlan("A", new Date(2027, 0, 3));
+	expect(sunday.date).toBe("2027-01-04");
+	expect(sunday.id).toBe(reviewPlan("B", new Date(2026, 11, 31)).id);
+	expect(sunday.id).not.toBe(reviewPlan("B", new Date(2027, 0, 4)).id);
 });

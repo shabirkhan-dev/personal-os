@@ -32,7 +32,12 @@ export type FinanceContext = {
 	budget: number;
 	lines: readonly { name: string; spent: number; limit: number }[];
 	bills: readonly { name: string; amount: number; due: string }[];
-	recent: readonly { day: string; title: string; amount: number; kind: "spend" | "income" }[];
+	recent: readonly {
+		day: string;
+		title: string;
+		amount: number;
+		kind: "spend" | "income" | "transfer" | "refund";
+	}[];
 };
 
 export function financeAiMessage(error: unknown): string {

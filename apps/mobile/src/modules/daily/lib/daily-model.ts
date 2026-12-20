@@ -69,6 +69,7 @@ export type DayLog = {
 	/** Plan blocks pushed with Later. */
 	later: string[];
 	activities?: Activity[];
+	excludedTimes?: string[];
 	carry?: Block[];
 	briefAt: string | null;
 	closedAt: string | null;
@@ -230,6 +231,7 @@ export function parseLog(raw: unknown): DayLog | null {
 			(item) => item.module === "daily-life" && item.id !== "daily-sleep",
 		),
 		activities: asArray(raw.activities, parseActivity),
+		excludedTimes: asArray(raw.excludedTimes, (v) => (typeof v === "string" ? v : null)),
 		later: asArray(raw.later, (item) => (typeof item === "string" ? item : null)),
 		briefAt: asIso(raw.briefAt),
 		closedAt: asIso(raw.closedAt),

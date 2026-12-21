@@ -25,17 +25,17 @@
 		"@personal-os/domain": "workspace:*",
 		"aws4fetch": "^1.0.20",
 		"drizzle-orm": "^0.45.4",
-		"hono": "^5.0.1",
-		"jose": "^6.2.19",
-		"postgres": "^4.2.0",
+		"hono": "^5.0.3",
+		"jose": "^6.3.1",
+		"postgres": "^4.3.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "^5.20261203.1",
-		"@types/node": "^26.6.11",
+		"@cloudflare/workers-types": "^5.20261217.1",
+		"@types/node": "^26.6.12",
 		"drizzle-kit": "^0.31.11",
-		"typescript": "^6.0.3",
+		"typescript": "^7.1.2",
 		"vitest": "^5.1.2",
-		"wrangler": "^4.171.0"
+		"wrangler": "^4.176.0"
 	}
 }
